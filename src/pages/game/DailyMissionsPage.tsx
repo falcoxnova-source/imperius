@@ -142,7 +142,7 @@ export function DailyMissionsPage() {
     const [freeRes, premRes, profileRes] = await Promise.all([
       supabase.rpc('get_user_daily_missions', { p_user_id: profile.id }),
       supabase.rpc('get_premium_missions'),
-      supabase.from('profiles').select('tung_balance').eq('id', profile.id).single(),
+      supabase.from('my_profile').select('tung_balance').eq('id', profile.id).single(),
     ]);
 
     const all: DailyMission[] = [];

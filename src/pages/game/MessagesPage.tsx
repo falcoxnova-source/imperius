@@ -47,6 +47,7 @@ import { formatRelativeDate, formatNumber } from '../../lib/utils';
 import type { Message, Profile } from '../../types/game';
 import { useI18n, translatePlanetName, translateShipName, translateDefenseName, translateBuildingName, translateResearchName } from '../../lib/i18n';
 import { romanizeText, romanCityName } from '../../lib/romanText';
+import { PUBLIC_PROFILE_COLUMNS } from '../../lib/publicProfileColumns';
 
 type MessageFilter = 'all' | 'unread' | 'player' | 'system' | 'battle' | 'espionage' | 'expedition' | 'alliance';
 type MessageView = 'inbox' | 'sent' | 'public';
@@ -193,7 +194,7 @@ export function MessagesPage() {
       if (view === 'inbox') {
         query = supabase
           .from('messages')
-          .select('*, sender:profiles!sender_id(*)')
+          .select(`*, sender:profiles!sender_id(${PUBLIC_PROFILE_COLUMNS})`)
           .eq('recipient_id', profile.id)
           .order('created_at', { ascending: false });
 
@@ -205,7 +206,7 @@ export function MessagesPage() {
       } else {
         query = supabase
           .from('messages')
-          .select('*, recipient:profiles!recipient_id(*)')
+          .select(`*, recipient:profiles!recipient_id(${PUBLIC_PROFILE_COLUMNS})`)
           .eq('sender_id', profile.id)
           .eq('message_type', 'player')
           .order('created_at', { ascending: false });

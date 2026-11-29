@@ -473,7 +473,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         const { data: { user } } = await supabase.auth.getUser();
         if (user) {
           const { data: prof } = await supabase
-            .from('profiles')
+            .from('my_profile')
             .select('two_factor_login_enabled')
             .eq('id', user.id)
             .maybeSingle();
@@ -611,7 +611,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     try {
       const data = await retryWithBackoff(async () => {
         const { data, error } = await supabase
-          .from('profiles')
+          .from('my_profile')
           .select('*')
           .eq('id', user.id)
           .maybeSingle();

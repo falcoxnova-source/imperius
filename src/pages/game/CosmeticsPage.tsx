@@ -64,7 +64,7 @@ export function CosmeticsPage() {
     try {
       const [catRes, balRes] = await Promise.all([
         supabase.rpc('get_cosmetic_catalog'),
-        supabase.from('profiles').select('tung_balance').eq('id', profile.id).single(),
+        supabase.from('my_profile').select('tung_balance').eq('id', profile.id).single(),
       ]);
       if (catRes.data) {
         // RPC returns { get_cosmetic_catalog: [...] }

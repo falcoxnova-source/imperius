@@ -537,9 +537,9 @@ export function AdminPage() {
       const from = page * USERS_PER_PAGE;
       const to = from + USERS_PER_PAGE - 1;
 
-      let countQuery = supabase.from('profiles').select('id', { count: 'exact', head: true });
+      let countQuery = supabase.from('admin_profiles').select('id', { count: 'exact', head: true });
       let dataQuery = supabase
-        .from('profiles')
+        .from('admin_profiles')
         .select('id, username, email, email_verified, is_admin, created_at, tung_balance, autopilot_eligible, autopilot_active, is_banned')
         .order('created_at', { ascending: false })
         .range(from, to);
@@ -1714,7 +1714,8 @@ export function AdminPage() {
         setExportProgress({ table, count: i + 1, total: TABLES.length });
 
         try {
-          const { data, error } = await supabase.from(table).select('*');
+          // [SECPROF1] los datos privados de profiles solo se leen por la vista de admin
+          const { data, error } = await supabase.from(table === 'profiles' ? 'admin_profiles' : table).select('*');
 
           if (error) {
             errors.push(`${table}: ${error.message}`);
@@ -7668,7 +7669,7 @@ function PlanetInventoryAdminSection() {
     setMessage(null);
 
     const { data, error } = await supabase
-      .from('profiles')
+      .from('admin_profiles')
       .select('id, username, email, fxu_balance, usdt_balance')
       .or(`username.ilike.%${term}%,email.ilike.%${term}%`)
       .order('username', { ascending: true })
@@ -11548,7 +11549,7 @@ function LotteryAdminSection() {
       const { data: authData } = await supabase.auth.getUser();
       if (authData?.user) {
         const { data: prof } = await supabase
-          .from('profiles')
+          .from('my_profile')
           .select('fxu_balance')
           .eq('id', authData.user.id)
           .maybeSingle();
@@ -11920,7 +11921,7 @@ function BotMonitorSection() {
     try {
       // Get all bot profiles
       const { data: botProfiles, error: botErr } = await supabase
-        .from('profiles')
+        .from('admin_profiles')
         .select('id, username, points_total, points_buildings, points_research, points_fleet, points_defense, created_at')
         .eq('is_bot', true)
         .order('points_total', { ascending: false });
@@ -12255,7 +12256,7 @@ function NpcRoleManagerSection() {
     setIsLoading(true);
     try {
       const { data: npcs, error: npcErr } = await supabase
-        .from('profiles')
+        .from('admin_profiles')
         .select('id, username, points_total')
         .eq('is_bot', true)
         .order('points_total', { ascending: false });

@@ -94,16 +94,15 @@ export function ReferralPage() {
       }
 
       const { data: referredData } = await supabase
-        .from('profiles')
+        .from('my_referrals')
         .select('id, username, created_at')
-        .eq('referred_by', profile.id)
         .order('created_at', { ascending: false });
 
       setReferredUsers(referredData || []);
 
       // Saber si el jugador ya tiene un referidor asignado
       const { data: meData } = await supabase
-        .from('profiles')
+        .from('my_profile')
         .select('referred_by')
         .eq('id', profile.id)
         .maybeSingle();

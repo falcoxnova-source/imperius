@@ -33,6 +33,7 @@ import { AllianceRewardShares } from '../../components/game/AllianceRewardShares
 import { formatNumber, formatRelativeDate } from '../../lib/utils';
 import { useI18n } from '../../lib/i18n';
 import type { Alliance, AllianceMember, Profile } from '../../types/game';
+import { PUBLIC_PROFILE_COLUMNS } from '../../lib/publicProfileColumns';
 
 interface AllianceApplication {
   id: string;
@@ -126,7 +127,7 @@ export function AlliancePage() {
     try {
       const { data } = await supabase
         .from('alliance_members')
-        .select('*, profile:profiles(*)')
+        .select(`*, profile:profiles(${PUBLIC_PROFILE_COLUMNS})`)
         .eq('alliance_id', allianceId)
         .order('rank_level', { ascending: false });
 
@@ -140,7 +141,7 @@ export function AlliancePage() {
     try {
       const { data } = await supabase
         .from('alliance_applications')
-        .select('*, profile:profiles!user_id(*)')
+        .select(`*, profile:profiles!user_id(${PUBLIC_PROFILE_COLUMNS})`)
         .eq('alliance_id', allianceId)
         .eq('status', 'pending')
         .order('created_at', { ascending: true });

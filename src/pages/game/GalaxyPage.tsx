@@ -37,6 +37,7 @@ import { formatCoordinates, formatTimeRemaining } from '../../lib/utils';
 import { useI18n, translatePlanetName } from '../../lib/i18n';
 import { BATTLESHIP_COORDS, CASINO_COORDS, SPORTS_COORDS } from '../../lib/casino';
 import type { Planet, Profile } from '../../types/game';
+import { PUBLIC_PROFILE_COLUMNS } from '../../lib/publicProfileColumns';
 
 interface DebrisField {
   metal: number;
@@ -622,7 +623,7 @@ export function GalaxyPage() {
       const [planetsResult, debrisResult, fortressResult, treasurePlanetResult, occupationsResult] = await Promise.all([
         supabase
           .from('planets')
-          .select('*, profile:profiles(*)')
+          .select(`*, profile:profiles(${PUBLIC_PROFILE_COLUMNS})`)
           .eq('galaxy', g)
           .eq('solar_system', s)
           .order('position'),

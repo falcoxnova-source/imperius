@@ -52,7 +52,7 @@ export function PremiumMissionsPage() {
     setError(null);
     const [premiumRes, profileRes, bonusesRes] = await Promise.all([
       supabase.rpc('get_premium_missions'),
-      supabase.from('profiles').select('tung_balance').eq('id', profile.id).single(),
+      supabase.from('my_profile').select('tung_balance').eq('id', profile.id).single(),
       supabase.rpc('get_user_active_bonuses', { p_user_id: profile.id }),
     ]);
     if (premiumRes.error) { setError(premiumRes.error.message); }

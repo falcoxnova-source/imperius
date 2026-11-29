@@ -6,6 +6,7 @@ import { useAuthStore } from '../../store/authStore';
 import { formatNumber, formatRelativeDate } from '../../lib/utils';
 import { useI18n } from '../../lib/i18n';
 import { resolveAvatarUrl } from '../../lib/avatar';
+import { PUBLIC_PROFILE_COLUMNS } from '../../lib/publicProfileColumns';
 import { RankBadge } from '../../components/ui/RankBadge';
 import type { Profile, Planet } from '../../types/game';
 
@@ -467,7 +468,7 @@ export function RankingPage() {
     try {
       const { data: profilesData, error } = await supabase
         .from('profiles')
-        .select('*')
+        .select(PUBLIC_PROFILE_COLUMNS)
         .not('is_hidden', 'is', true)
         .not('is_admin', 'is', true)
         .or('battles_won.gt.0,battles_draw.gt.0,battles_lost.gt.0')
@@ -589,7 +590,7 @@ export function RankingPage() {
 
       const { count, error: countError } = await supabase
         .from('profiles')
-        .select('*', { count: 'exact', head: true })
+        .select('id', { count: 'exact', head: true })
         .not('is_hidden', 'is', true)
         .not('is_admin', 'is', true);
 
@@ -602,7 +603,7 @@ export function RankingPage() {
 
       const { data: profilesData, error: profilesError } = await supabase
         .from('profiles')
-        .select('*, active_title, active_title_icon, active_badge, active_planet_effect, active_hero_skin')
+        .select(PUBLIC_PROFILE_COLUMNS)
         .not('is_hidden', 'is', true)
         .not('is_admin', 'is', true)
         .order(field, { ascending: false, nullsFirst: false })
@@ -671,7 +672,7 @@ export function RankingPage() {
       const baseQuery = () =>
         supabase
           .from('profiles')
-          .select('*')
+          .select(PUBLIC_PROFILE_COLUMNS)
           .not('is_hidden', 'is', true)
           .not('is_admin', 'is', true);
 
@@ -738,7 +739,7 @@ export function RankingPage() {
       const [profileResult, planetResult, allianceResult] = await Promise.all([
         supabase
           .from('profiles')
-          .select('*')
+          .select(PUBLIC_PROFILE_COLUMNS)
           .eq('id', player.id)
           .maybeSingle(),
         supabase

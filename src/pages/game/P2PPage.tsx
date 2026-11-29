@@ -360,7 +360,7 @@ export function P2PPage() {
           .eq('key', 'p2p_dispute_cooldown_minutes')
           .maybeSingle(),
         supabase
-          .from('profiles')
+          .from('my_profile')
           .select('kyc_status')
           .eq('id', profile.id)
           .maybeSingle(),
