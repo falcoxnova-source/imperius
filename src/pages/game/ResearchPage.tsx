@@ -15,9 +15,9 @@ import { useNavigate } from 'react-router-dom';
 import {
   Microscope,
   Zap,
-  Rocket,
+  Milestone,
   Swords,
-  Cpu,
+  Scroll,
   Clock,
   ChevronUp,
   AlertCircle,
@@ -47,9 +47,9 @@ import type { TechnologyType } from '../../types/game';
  */
 const categoryIcons: Record<string, React.ReactNode> = {
   basic: <Zap className="w-5 h-5" />,
-  propulsion: <Rocket className="w-5 h-5" />,
+  propulsion: <Milestone className="w-5 h-5" />,
   military: <Swords className="w-5 h-5" />,
-  advanced: <Cpu className="w-5 h-5" />,
+  advanced: <Scroll className="w-5 h-5" />,
 };
 
 export function ResearchPage() {
@@ -713,7 +713,7 @@ function TechCard({
 }: TechCardProps) {
   const { t } = useI18n();
   const planets = useGameStore((s) => s.planets);
-  const fallbackIcon = categoryIcons[techType.category] || <Cpu className="w-24 h-24" />;
+  const fallbackIcon = categoryIcons[techType.category] || <Scroll className="w-24 h-24" />;
   const isMaxLevel = currentLevel >= techType.max_level;
   const isNextOverMax = nextLevel > techType.max_level;
   const showResearchingBox = !!(isResearching && endTime);
