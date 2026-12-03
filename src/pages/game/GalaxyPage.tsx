@@ -27,7 +27,9 @@ import {
 } from 'lucide-react';
 import { createPortal } from 'react-dom';
 import { TerrainMapView, KIND_STYLE, PROVINCE_NAMES } from '../../components/game/TerrainMapView';
-import type { MapParcel, ParcelKind } from '../../components/game/TerrainMapView';
+import type { MapParcel, ParcelKind, MapOasis } from '../../components/game/TerrainMapView';
+import { OasisPanel, useOasisBonusLabel } from '../../components/game/OasisPanel';
+import type { SystemOasis } from '../../components/game/OasisPanel';
 import { PeaceShieldAttackWarning } from '../../components/game/PeaceShieldWidget';
 import { supabase } from '../../lib/supabase';
 import { rpcWithRetry } from '../../lib/rpcWithRetry';
@@ -841,8 +843,32 @@ export function GalaxyPage() {
     );
   }, [galaxy, system, currentPlanet?.id]);
 
+  // [OASIS] oasis del territorio visible
+  const oasisBonusLabel = useOasisBonusLabel();
+  const [oases, setOases] = useState<SystemOasis[]>([]);
+  const [selectedOasisId, setSelectedOasisId] = useState<string | null>(null);
+  const loadOases = useCallback(async () => {
+    const { data } = await supabase.rpc('get_system_oases', { p_galaxy: galaxy, p_system: system });
+    setOases(Array.isArray(data) ? (data as SystemOasis[]) : []);
+  }, [galaxy, system]);
+  useEffect(() => {
+    setSelectedOasisId(null);
+    setOases([]);
+    loadOases();
+  }, [loadOases]);
+  const mapOases = useMemo<MapOasis[]>(() => oases.map((o) => ({
+    id: o.id,
+    slot: o.slot,
+    label: oasisBonusLabel(o),
+    hasAnimals: o.animals.length > 0,
+    owned: !!o.owner_username,
+    mine: o.is_mine,
+  })), [oases, oasisBonusLabel]);
+  const selectedOasis = oases.find((o) => o.id === selectedOasisId) || null;
+
   const openMoonMenu = (position: number, rect: DOMRect) => {
     const up = rect.bottom + 230 > window.innerHeight;
+    setSelectedOasisId(null);
     setSelectedPos(position);
     setMoonMenu(prev => prev?.position === position ? null : {
       position,
@@ -1451,11 +1477,18 @@ export function GalaxyPage() {
           parcels={mapParcels}
           selected={selectedPos}
           loading={loading}
-          onSelect={setSelectedPos}
+          onSelect={(pos) => { setSelectedOasisId(null); setSelectedPos(pos); }}
           onMoonClick={openMoonMenu}
           onExpedition={() => handleExpedition(galaxy, system)}
+          oases={mapOases}
+          selectedOasis={selectedOasisId}
+          onOasisSelect={(id) => { setSelectedOasisId(id); loadOases(); }}
         />
-        <div className="xl:sticky xl:top-4">{renderParcelDetail()}</div>
+        <div className="xl:sticky xl:top-4">
+          {selectedOasis
+            ? <OasisPanel oasis={selectedOasis} galaxy={galaxy} system={system} onChanged={loadOases} />
+            : renderParcelDetail()}
+        </div>
       </div>
 
       {missileModal && (

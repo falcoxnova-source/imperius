@@ -25,6 +25,15 @@ export interface MapParcel {
   vacation?: boolean;
 }
 
+export interface MapOasis {
+  id: string;
+  slot: number;
+  label: string;
+  hasAnimals: boolean;
+  owned: boolean;
+  mine: boolean;
+}
+
 interface TerrainMapViewProps {
   galaxy: number;
   system: number;
@@ -34,6 +43,9 @@ interface TerrainMapViewProps {
   onSelect: (position: number) => void;
   onMoonClick: (position: number, rect: DOMRect) => void;
   onExpedition: () => void;
+  oases?: MapOasis[];
+  selectedOasis?: string | null;
+  onOasisSelect?: (id: string) => void;
 }
 
 export const PROVINCE_NAMES = ['Hispania', 'Galia', 'Germania', 'Egipto', 'Britania'];
@@ -56,6 +68,8 @@ const H = 640;
 const ROWS = [180, 345, 510];
 const COLS = [95, 255, 480, 640, 800];
 const FOG_X = 885;
+// Huecos entre parcelas donde se dibujan los oasis (slot 1-3)
+const OASIS_SPOTS: Record<number, [number, number]> = { 1: [175, 262], 2: [560, 427], 3: [720, 262] };
 
 function mulberry32(seed: number) {
   let a = seed;
@@ -203,6 +217,7 @@ function useTerrain(galaxy: number, system: number) {
         if (dx * dx + dy * dy < 1) { ok = false; break; }
       }
       if (x < 85 && y > H - 85) ok = false; // rosa de los vientos
+      if (ok && Object.values(OASIS_SPOTS).some(([ox, oy]) => (x - ox) ** 2 + (y - oy) ** 2 < 46 * 46)) ok = false;
       if (!ok) continue;
       trees.push({ x, y, r: 6 + rnd() * 5 });
     }
@@ -274,7 +289,7 @@ function CityGlyph({ kind }: { kind: ParcelKind }) {
   );
 }
 
-export function TerrainMapView({ galaxy, system, parcels, selected, loading, onSelect, onMoonClick, onExpedition }: TerrainMapViewProps) {
+export function TerrainMapView({ galaxy, system, parcels, selected, loading, onSelect, onMoonClick, onExpedition, oases = [], selectedOasis = null, onOasisSelect }: TerrainMapViewProps) {
   const terrain = useTerrain(galaxy, system);
   const province = PROVINCE_NAMES[galaxy - 1] || `Provincia ${galaxy}`;
   const byPos = useMemo(() => {
@@ -474,6 +489,47 @@ export function TerrainMapView({ galaxy, system, parcels, selected, loading, onS
             );
           })}
 
+          {/* Oasis */}
+          {oases.map((o) => {
+            const spot = OASIS_SPOTS[o.slot];
+            if (!spot) return null;
+            const [ox, oy] = spot;
+            const isSel = selectedOasis === o.id;
+            const ring = o.mine ? '#e6b94d' : o.owned ? '#d0805f' : '#2f6b8f';
+            return (
+              <g
+                key={`oasis${o.id}`}
+                transform={`translate(${ox},${oy})`}
+                className="cursor-pointer transition-[filter] duration-200 hover:brightness-110 focus:outline-none"
+                onClick={() => onOasisSelect?.(o.id)}
+                role="button"
+                tabIndex={0}
+                onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onOasisSelect?.(o.id); } }}
+                aria-label={`Oasis: ${o.label}`}
+              >
+                <title>{`Oasis ${o.label}`}</title>
+                <ellipse cx="0" cy="6" rx="34" ry="20" fill="#c9b37a" stroke={ring} strokeWidth={isSel ? 4 : 2.5} strokeDasharray={isSel ? '8 5' : undefined} filter="url(#tm-shadow)">
+                  {isSel && <animate attributeName="stroke-dashoffset" from="0" to="-26" dur="1.2s" repeatCount="indefinite" />}
+                </ellipse>
+                <ellipse cx="4" cy="8" rx="20" ry="10" fill="#3f7fb3" />
+                <ellipse cx="0" cy="6" rx="10" ry="4" fill="#7db4dc" opacity="0.8" />
+                <path d="M-18,4 q2,-14 -2,-26" stroke="#7c4a1e" strokeWidth="3" fill="none" strokeLinecap="round" />
+                <path d="M-20,-22 q-12,-2 -16,6 M-20,-22 q-6,-10 -16,-10 M-20,-22 q8,-10 16,-6 M-20,-22 q12,0 14,8" stroke="#2f6b2a" strokeWidth="3.5" fill="none" strokeLinecap="round" />
+                {o.hasAnimals && <text x="18" y="-6" fontSize="15" textAnchor="middle">🐺</text>}
+                {o.owned && (
+                  <g transform="translate(20,-4)">
+                    <line x1="0" y1="0" x2="0" y2="-20" stroke="#3b2510" strokeWidth="1.6" />
+                    <path d="M0,-20 l12,4 l-12,4 Z" fill={o.mine ? '#b91c1c' : '#7f1d1d'} />
+                  </g>
+                )}
+                <g transform="translate(0,36)" pointerEvents="none">
+                  <rect x={-Math.max(o.label.length * 3.3, 26) - 6} y="-9" width={Math.max(o.label.length * 6.6, 52) + 12} height="16" rx="4" fill="#e3f1f7" stroke="#2f6b8f" strokeWidth="1" opacity="0.95" />
+                  <text y="3" textAnchor="middle" fontSize="10" fontWeight="700" fill="#1e3a5f">{o.label}</text>
+                </g>
+              </g>
+            );
+          })}
+
           {/* Castra de Diana (luna) junto a su parcela */}
           {parcels.filter((p) => p.hasMoon).map((p) => {
             const [cx, cy] = terrain.centers[p.position];
@@ -562,6 +618,7 @@ export function TerrainMapView({ galaxy, system, parcels, selected, loading, onS
         <span className="flex items-center gap-1.5"><span className="w-3.5 h-3.5 rounded-sm bg-stone-300 border border-stone-600" />Castra de Diana</span>
         <span className="flex items-center gap-1.5"><span className="w-3.5 h-3.5 rounded-sm bg-orange-700 border border-orange-950" />Restos de batalla</span>
         <span className="flex items-center gap-1.5"><span className="w-3.5 h-3.5 rounded-sm bg-red-600 border border-red-900" />Ocupada</span>
+        <span className="flex items-center gap-1.5"><span className="w-3.5 h-3.5 rounded-full bg-[#3f7fb3] border border-[#2f6b8f]" />Oasis</span>
       </div>
     </div>
   );
