@@ -985,7 +985,7 @@ export function FleetPage() {
                         <p className="text-xs text-gray-500 break-words mt-0.5">
                           {fleet.fleet_ships
                             .filter(fs => fs.quantity > 0)
-                            .map(fs => `${fs.ship_type?.name || `#${fs.ship_type_id}`} x${fs.quantity}`)
+                            .map(fs => `${fs.ship_type ? translateShipName(t, fs.ship_type.code, fs.ship_type.name) : `#${fs.ship_type_id}`} x${fs.quantity}`)
                             .join(', ')}
                         </p>
                       )}
