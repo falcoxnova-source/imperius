@@ -129,7 +129,7 @@ export const es: Translations = {
     passwordRequired: 'La contrasena es requerida',
     passwordMismatch: 'Las contrasenas no coinciden',
     usernameRequired: 'El nombre de usuario es requerido',
-    usernameRequirements: 'El nombre debe tener 3-20 caracteres, solo letras, numeros y guion bajo permitidos',
+    usernameRequirements: 'El nombre debe tener 3-20 caracteres, empezar con letra, usar solo letras y guion bajo (numeros solo al final, maximo 4), sin "__" ni terminar en "_", y sin palabras reservadas (admin, soporte, staff...)',
     welcomeTitle: 'Bienvenido a FALCO-X',
     welcomeSubtitle: 'Conquista el universo, construye tu imperio',
     loginTitle: 'Iniciar Sesion',

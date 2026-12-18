@@ -89,9 +89,15 @@ export function isValidEmail(email: string): boolean {
 }
 
 // Validar nombre de usuario
+// [DEPSEC1] Mismas reglas que el trigger de la BD (public.username_rule_error)
+const RESERVED_USERNAME_WORDS = ['admin', 'soporte', 'support', 'staff', 'moderador', 'imperium', 'xnova', 'sistema', 'oficial', 'root', 'owner'];
+
 export function isValidUsername(username: string): boolean {
-  const usernameRegex = /^[a-zA-Z0-9_]{3,20}$/;
-  return usernameRegex.test(username);
+  if (username.length < 3 || username.length > 20) return false;
+  if (!/^[A-Za-z][A-Za-z_]*[0-9]{0,4}$/.test(username)) return false;
+  if (username.includes('__') || username.endsWith('_')) return false;
+  const lower = username.toLowerCase();
+  return !RESERVED_USERNAME_WORDS.some((w) => lower.includes(w));
 }
 
 // Clase condicional helper

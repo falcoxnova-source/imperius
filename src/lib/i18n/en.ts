@@ -129,7 +129,7 @@ export const en: Translations = {
     passwordRequired: 'Password is required',
     passwordMismatch: 'Passwords do not match',
     usernameRequired: 'Username is required',
-    usernameRequirements: 'Username must be 3-20 characters, only letters, numbers and underscores allowed',
+    usernameRequirements: 'Username must be 3-20 characters, start with a letter, use only letters and underscores (numbers only at the end, max 4), no "__" or trailing "_", and no reserved words (admin, support, staff...)',
     welcomeTitle: 'Welcome to FALCO-X',
     welcomeSubtitle: 'Conquer the universe, build your empire',
     loginTitle: 'Sign In',
