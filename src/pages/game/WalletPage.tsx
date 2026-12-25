@@ -87,7 +87,7 @@ interface Transaction {
   amount: number;
   fxu_amount: number;
   wallet_address: string;
-  status: 'pending' | 'processing' | 'confirmed' | 'failed' | 'cancelled';
+  status: 'pending' | 'processing' | 'confirmed' | 'failed' | 'cancelled' | 'awaiting_approval';
   confirmations: number;
   block_number: number | null;
   error_message: string | null;
@@ -632,7 +632,16 @@ export function WalletPage() {
 
       const result = await response.json();
 
-      if (result.success) {
+      if (result.success && result.pending_approval) {
+        // Retiro en espera de aprobacion de la administracion
+        const amt = typeof result.amount === 'number' ? result.amount.toFixed(2) : amount.toFixed(2);
+        setWithdrawSuccess(`Retiro de ${amt} ${selectedToken} solicitado. ${window.__impAviso?.(selectedToken) || 'Pendiente de aprobación.'}`);
+        setWithdrawAmount('');
+        setWithdrawAddress('');
+        setWithdrawCode('');
+        setWithdrawStep('form');
+        await refreshData();
+      } else if (result.success) {
         const sentAmount = typeof result.amount === 'number' ? result.amount.toFixed(2) : amount.toFixed(2);
         const txDisplay = result.txHash ? `TX: ${result.txHash.slice(0, 10)}...` : '';
         setWithdrawSuccess(`Retiro completado! Enviado ${sentAmount} ${selectedToken}. ${txDisplay}`);
@@ -736,6 +745,7 @@ export function WalletPage() {
   const getStatusColor = (status: string) => {
     switch (status) {
       case 'confirmed': return 'text-cyber-green';
+      case 'awaiting_approval':
       case 'pending': return 'text-cyber-yellow';
       case 'processing': return 'text-cyber-blue';
       case 'failed': return 'text-cyber-red';
@@ -747,6 +757,7 @@ export function WalletPage() {
   const getStatusBg = (status: string) => {
     switch (status) {
       case 'confirmed': return 'bg-cyber-green/20';
+      case 'awaiting_approval':
       case 'pending': return 'bg-cyber-yellow/20';
       case 'processing': return 'bg-cyber-blue/20';
       case 'failed': return 'bg-cyber-red/20';
@@ -1304,6 +1315,13 @@ export function WalletPage() {
               </p>
             </div>
           </div>
+
+          {/* Aviso de 24 h: solo si la moneda requiere aprobacion (public/imp-extra-v1.js) */}
+          {window.__impAviso?.(selectedToken) && (
+            <div className="p-3 rounded-lg text-sm" style={{ background: 'rgba(217,161,58,.14)', border: '1px solid #d9a13a', color: '#ffe2a3' }}>
+              {`🕒 ${window.__impAviso(selectedToken)}`}
+            </div>
+          )}
 
           <div className="p-4 rounded-lg bg-space-700/50 border border-space-600">
             <h3 className="font-medium text-white mb-3 flex items-center gap-2">
@@ -1888,7 +1906,7 @@ export function WalletPage() {
                         {tx.tx_type === 'deposit' ? '+' : '-'}{tx.fxu_amount.toFixed(2)} {tx.token_type || 'TUNG'}
                       </p>
                       <p className={`text-sm capitalize ${getStatusColor(tx.status)}`}>
-                        {tx.status}
+                        {tx.status === 'awaiting_approval' ? 'Esperando aprobación' : tx.status}
                       </p>
                     </div>
                   </div>

@@ -316,6 +316,11 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   signUp: async (email: string, password: string, username: string, referralCode?: string) => {
     set({ isLoading: true, error: null });
     try {
+      // El servidor tambien lo exige (solo Gmail); aqui se avisa con un mensaje claro
+      if (!/^[a-z0-9._%+-]+@gmail\.com$/i.test((email || '').trim())) {
+        throw new Error('Solo se permiten correos de Gmail (@gmail.com).');
+      }
+
       const existingUser = await retryWithBackoff(async () => {
         const { data, error } = await supabase
           .from('profiles')
@@ -419,6 +424,9 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   },
 
   signIn: async (email: string, password: string) => {
+    // "Reenviar codigo": la pagina se vuelve a montar y pierde lo escrito; se usan las credenciales del reto en curso
+    email = email || pending2faEmail || '';
+    password = password || pending2faPassword || '';
     set({ isLoading: true, error: null });
     try {
       let emailVerified = true;

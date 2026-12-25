@@ -1377,16 +1377,16 @@ export function AdminPage() {
       swap_fee_percent: swapFeePercent,
     });
 
-    // Save flat withdrawal fees to game_settings (source of truth for request_withdrawal*)
-    try {
-      await supabase.from('game_settings').update({ value: String(withdrawalFeeUsd) }).eq('key', 'withdrawal_fee_usd');
-      await supabase.from('game_settings').update({ value: String(usdtWithdrawalFeeFlat) }).eq('key', 'usdt_withdrawal_fee_flat');
-      await supabase.from('game_settings').update({ value: withdrawalFeeMode }).eq('key', 'withdrawal_fee_mode');
-    } catch (err) {
-      console.error('Error saving flat withdrawal fees:', err);
-    }
+    // Comisiones de retiro: se guardan con una funcion del servidor (solo admin) y se avisa si fallan
+    const { data: feeData, error: feeError } = await supabase.rpc('admin_set_withdrawal_fees', {
+      p_tung_usd: withdrawalFeeUsd,
+      p_usdt: usdtWithdrawalFeeFlat,
+      p_mode: withdrawalFeeMode,
+    });
 
-    if (result.success) {
+    if (result.success && (feeError || !feeData?.success)) {
+      setWalletMessage({ type: 'error', text: `Las comisiones de retiro no se guardaron: ${feeError?.message || feeData?.error || 'error'}` });
+    } else if (result.success) {
       setWalletMessage({ type: 'success', text: 'Configuracion de wallet guardada' });
     } else {
       setWalletMessage({ type: 'error', text: result.error || 'Error al guardar' });

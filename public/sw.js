@@ -1,4 +1,4 @@
-﻿const CACHE_VERSION = 'v72';
+﻿const CACHE_VERSION = 'v77';
 const IMAGE_CACHE = `xnova-images-${CACHE_VERSION}`;
 const STATIC_CACHE = `xnova-static-${CACHE_VERSION}`;
 
