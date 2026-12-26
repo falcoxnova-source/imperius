@@ -12,10 +12,13 @@ function generateToken(): string {
   const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
   let token = '';
   for (let i = 0; i < 64; i++) {
-    token += chars.charAt(Math.floor(Math.random() * chars.length));
+    token += chars.charAt(crypto.getRandomValues(new Uint32Array(1))[0] % chars.length);
   }
   return token;
 }
+
+// [IMPSEC4] El enlace del correo solo puede llevar a nuestra web
+const SITIO = "https://imperiums.games";
 
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") {
@@ -115,17 +118,16 @@ Deno.serve(async (req: Request) => {
       );
     }
 
-    await supabase
-      .from("email_verification_tokens")
-      .delete()
-      .eq("user_id", userId)
-      .eq("type", "password_reset");
-
-    const token = generateToken();
+    // [IMPMAIL1] pedir otro correo no anula el enlace anterior: se reutiliza mientras valga
+    const { data: vig } = await supabase.from("email_verification_tokens").select("token,created_at").eq("user_id", userId).eq("type", "password_reset")
+      .is("used_at", null).gt("expires_at", new Date(Date.now() + 15 * 60000).toISOString()).order("created_at", { ascending: false }).limit(1);
+    const previo = vig?.[0];
+    if (!previo) await supabase.from("email_verification_tokens").delete().eq("user_id", userId).eq("type", "password_reset");
+    const token = previo?.token ?? generateToken();
     const expiresAt = new Date();
     expiresAt.setHours(expiresAt.getHours() + 1);
 
-    const { error: insertError } = await supabase
+    const { error: insertError } = previo ? await supabase.from("email_verification_tokens").update({ expires_at: expiresAt.toISOString() }).eq("token", token) : await supabase
       .from("email_verification_tokens")
       .insert({
         user_id: userId,
@@ -143,7 +145,7 @@ Deno.serve(async (req: Request) => {
       );
     }
 
-    const resetUrl = `${redirect_url || 'https://imperium.xnova.games'}/reset-password?token=${token}`;
+    const resetUrl = `${SITIO}/reset-password?token=${token}`;
 
     const client = new SMTPClient({
       user: smtpConfig.smtp_user,
@@ -162,6 +164,7 @@ Deno.serve(async (req: Request) => {
       from: `${fromName} <${fromEmail}>`,
       to: email,
       subject: "Recupera tu contrasena - Imperium",
+      "X-Entity-Ref-ID": crypto.randomUUID(),
       text: `Hola ${username},\n\nRecibimos una solicitud para restablecer la contrasena de tu cuenta.\n\nPara crear una nueva contrasena, haz clic en el siguiente enlace:\n${resetUrl}\n\nEste enlace expira en 1 hora.\n\nSi no solicitaste este cambio, puedes ignorar este mensaje. Tu contrasena no sera modificada.\n\n-- Imperium`,
       attachment: [
         {
@@ -169,12 +172,13 @@ Deno.serve(async (req: Request) => {
 <html>
 <head><meta charset="utf-8"></head>
 <body style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; background-color: #f5f5f5;">
-  <div style="background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%); padding: 30px; border-radius: 12px; text-align: center;">
+  <div style="background-color:#0f172a; padding: 30px; border-radius: 12px; text-align: center;">
     <h1 style="color: #22d3ee; margin: 0 0 20px 0; font-size: 28px;">Imperium</h1>
-    <div style="background: rgba(251, 191, 36, 0.1); border: 1px solid rgba(251, 191, 36, 0.3); border-radius: 8px; padding: 20px; margin: 20px 0;">
+    <div style="background-color:#17233b; border: 1px solid rgba(251, 191, 36, 0.3); border-radius: 8px; padding: 20px; margin: 20px 0;">
       <h2 style="color: #fbbf24; margin: 0 0 10px 0;">Recuperar Contrasena</h2>
-      <p style="color: #94a3b8; margin: 0 0 20px 0; font-size: 16px;">Hola ${username}, recibimos una solicitud para restablecer tu contrasena.</p>
-      <a href="${resetUrl}" style="display: inline-block; background: linear-gradient(135deg, #fbbf24 0%, #f59e0b 100%); color: #0f172a; text-decoration: none; padding: 14px 32px; border-radius: 8px; font-weight: bold; font-size: 16px;">Restablecer Contrasena</a>
+      <p style="color: #94a3b8; margin: 0 0 20px 0; font-size: 16px;">Hola ${String(username).replace(/[<>&"']/g, "")}, recibimos una solicitud para restablecer tu contrasena.</p>
+      <a href="${resetUrl}" style="display:inline-block;background-color:#fbbf24;color:#0f172a;text-decoration:none;padding:16px 36px;border-radius:8px;font-weight:bold;font-size:17px;">Restablecer Contrasena</a>
+      <p style="color:#cbd5e1;margin:20px 0 0;font-size:13px;">Si no ves el boton, abre este enlace:<br><a href="${resetUrl}" style="color:#22d3ee;word-break:break-all;">${resetUrl}</a></p>
     </div>
     <p style="color: #64748b; font-size: 14px; margin-top: 20px;">Este enlace expira en 1 hora.</p>
     <p style="color: #475569; font-size: 12px; margin-top: 30px;">Si no solicitaste este cambio, puedes ignorar este mensaje.</p>
@@ -184,7 +188,8 @@ Deno.serve(async (req: Request) => {
           alternative: true,
         },
       ],
-    });
+    // deno-lint-ignore no-explicit-any
+    } as any);
 
     return new Response(
       JSON.stringify({ success: true, message: "Correo de recuperacion enviado" }),

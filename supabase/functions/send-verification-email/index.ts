@@ -12,10 +12,13 @@ function generateToken(): string {
   const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
   let token = '';
   for (let i = 0; i < 64; i++) {
-    token += chars.charAt(Math.floor(Math.random() * chars.length));
+    token += chars.charAt(crypto.getRandomValues(new Uint32Array(1))[0] % chars.length);
   }
   return token;
 }
+
+// [IMPSEC4] El enlace del correo solo puede llevar a nuestra web
+const SITIO = "https://imperiums.games";
 
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") {
@@ -48,7 +51,7 @@ Deno.serve(async (req: Request) => {
       );
     }
 
-    const { email, user_id, username, redirect_url } = body;
+    const { email, user_id } = body;
 
     if (!email || !user_id) {
       return new Response(
@@ -56,6 +59,14 @@ Deno.serve(async (req: Request) => {
         { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
       );
     }
+
+    // [IMPSEC4] solo al correo de esa misma cuenta, y con su nombre real
+    const { data: cuenta } = await supabase.from("profiles").select("username,email_verified").eq("id", user_id).maybeSingle();
+    const { data: au } = await supabase.auth.admin.getUserById(user_id);
+    if (!cuenta || cuenta.email_verified || (au?.user?.email || "").toLowerCase() !== String(email).toLowerCase()) {
+      return new Response(JSON.stringify({ success: false, error: "Datos no validos" }), { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+    }
+    const username = String(cuenta.username || "").replace(/[<>&"']/g, "");
 
     const { data: smtpConfig, error: smtpError } = await supabase
       .from("admin_smtp_settings")
@@ -87,17 +98,16 @@ Deno.serve(async (req: Request) => {
       );
     }
 
-    await supabase
-      .from("email_verification_tokens")
-      .delete()
-      .eq("user_id", user_id)
-      .eq("type", "verification");
-
-    const token = generateToken();
+    // [IMPMAIL1] pedir otro correo no anula el enlace anterior: se reutiliza mientras valga
+    const { data: vig } = await supabase.from("email_verification_tokens").select("token,created_at").eq("user_id", user_id).eq("type", "verification")
+      .is("used_at", null).gt("expires_at", new Date(Date.now() + 15 * 60000).toISOString()).order("created_at", { ascending: false }).limit(1);
+    const previo = vig?.[0];
+    if (!previo) await supabase.from("email_verification_tokens").delete().eq("user_id", user_id).eq("type", "verification");
+    const token = previo?.token ?? generateToken();
     const expiresAt = new Date();
     expiresAt.setHours(expiresAt.getHours() + 24);
 
-    const { error: insertError } = await supabase
+    const { error: insertError } = previo ? await supabase.from("email_verification_tokens").update({ expires_at: expiresAt.toISOString() }).eq("token", token) : await supabase
       .from("email_verification_tokens")
       .insert({
         user_id,
@@ -115,7 +125,7 @@ Deno.serve(async (req: Request) => {
       );
     }
 
-    const verificationUrl = `${redirect_url || 'https://imperium.xnova.games'}/verify-email?token=${token}`;
+    const verificationUrl = `${SITIO}/verify-email?token=${token}`;
 
     const client = new SMTPClient({
       user: smtpConfig.smtp_user,
@@ -134,6 +144,7 @@ Deno.serve(async (req: Request) => {
       from: `${fromName} <${fromEmail}>`,
       to: email,
       subject: "Confirma tu cuenta - Imperium",
+      "X-Entity-Ref-ID": crypto.randomUUID(),
       text: `Hola ${username || 'Comandante'},\n\nGracias por registrarte en Imperium.\n\nPara activar tu cuenta, haz clic en el siguiente enlace:\n${verificationUrl}\n\nEste enlace expira en 24 horas.\n\nVisita nuestras plataformas:\n- Web oficial: https://falcox.net/\n- Exchange: https://falcoxswap.com/?inputCurrency=BNB&outputCurrency=0x09514EcF8270C12101D077B5e8B034B164F71C5f\n\nSi no creaste esta cuenta, puedes ignorar este mensaje.\n\n-- Imperium`,
       attachment: [
         {
@@ -144,20 +155,20 @@ Deno.serve(async (req: Request) => {
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
 </head>
 <body style="margin: 0; padding: 0; font-family: 'Segoe UI', Arial, sans-serif;">
-  <table width="100%" cellpadding="0" cellspacing="0" style="background: linear-gradient(180deg, #0a0a0a 0%, #1a1a2e 100%); min-height: 100vh;">
+  <table width="100%" cellpadding="0" cellspacing="0" style="background-color:#0f172a; min-height: 100vh;">
     <tr>
       <td align="center" style="padding: 40px 20px;">
         <table width="600" cellpadding="0" cellspacing="0" style="max-width: 600px; width: 100%;">
           <!-- Header with Logo/Banner -->
           <tr>
             <td style="text-align: center; padding-bottom: 20px;">
-              <img src="https://imperium.xnova.games/logo-512.png" alt="Imperium" style="max-width: 100%; height: auto; border-radius: 16px; box-shadow: 0 8px 32px rgba(0, 200, 255, 0.3);">
+              <img src="https://imperiums.games/logo-512.png" alt="Imperium" style="max-width: 100%; height: auto; border-radius: 16px; box-shadow: 0 8px 32px rgba(0, 200, 255, 0.3);">
             </td>
           </tr>
           
           <!-- Main Content Card -->
           <tr>
-            <td style="background: linear-gradient(135deg, rgba(15, 23, 42, 0.95) 0%, rgba(30, 41, 59, 0.95) 100%); border-radius: 16px; border: 1px solid rgba(34, 211, 238, 0.2); box-shadow: 0 4px 24px rgba(0, 0, 0, 0.4);">
+            <td style="background-color:#0f172a; border-radius: 16px; border: 1px solid rgba(34, 211, 238, 0.2); box-shadow: 0 4px 24px rgba(0, 0, 0, 0.4);">
               <table width="100%" cellpadding="0" cellspacing="0">
                 <!-- Welcome Section -->
                 <tr>
@@ -170,12 +181,13 @@ Deno.serve(async (req: Request) => {
                 <!-- Message Box -->
                 <tr>
                   <td style="padding: 0 40px;">
-                    <table width="100%" cellpadding="0" cellspacing="0" style="background: rgba(34, 211, 238, 0.08); border: 1px solid rgba(34, 211, 238, 0.25); border-radius: 12px;">
+                    <table width="100%" cellpadding="0" cellspacing="0" style="background-color:#17233b; border: 1px solid rgba(34, 211, 238, 0.25); border-radius: 12px;">
                       <tr>
                         <td style="padding: 30px; text-align: center;">
                           <h2 style="color: #f8fafc; margin: 0 0 12px 0; font-size: 24px;">Bienvenido, ${username || 'Comandante'}!</h2>
                           <p style="color: #cbd5e1; margin: 0 0 24px 0; font-size: 16px; line-height: 1.6;">Gracias por unirte a Imperium. Para comenzar tu conquista del cosmos, confirma tu cuenta haciendo clic en el boton.</p>
-                          <a href="${verificationUrl}" style="display: inline-block; background: linear-gradient(135deg, #22d3ee 0%, #0891b2 100%); color: #0f172a; text-decoration: none; padding: 16px 40px; border-radius: 8px; font-weight: 700; font-size: 16px; box-shadow: 0 4px 16px rgba(34, 211, 238, 0.4); transition: all 0.3s;">Confirmar mi Cuenta</a>
+                          <a href="${verificationUrl}" style="display:inline-block;background-color:#22d3ee;color:#0f172a;text-decoration:none;padding:16px 36px;border-radius:8px;font-weight:bold;font-size:17px;">Confirmar mi Cuenta</a>
+      <p style="color:#cbd5e1;margin:20px 0 0;font-size:13px;">Si no ves el boton, abre este enlace:<br><a href="${verificationUrl}" style="color:#22d3ee;word-break:break-all;">${verificationUrl}</a></p>
                         </td>
                       </tr>
                     </table>
@@ -203,25 +215,25 @@ Deno.serve(async (req: Request) => {
                     <table width="100%" cellpadding="0" cellspacing="0">
                       <tr>
                         <td width="25%" style="padding-right: 6px;">
-                          <a href="https://falcox.net/" style="display: block; background: rgba(34, 211, 238, 0.1); border: 1px solid rgba(34, 211, 238, 0.3); border-radius: 8px; padding: 12px; text-decoration: none; text-align: center;">
+                          <a href="https://falcox.net/" style="display: block; background-color:#17233b; border: 1px solid rgba(34, 211, 238, 0.3); border-radius: 8px; padding: 12px; text-decoration: none; text-align: center;">
                             <span style="display: block; color: #22d3ee; font-size: 14px; font-weight: 600;">Web</span>
                             <span style="display: block; color: #64748b; font-size: 11px; margin-top: 2px;">falcox.net</span>
                           </a>
                         </td>
                         <td width="25%" style="padding: 0 6px;">
-                          <a href="https://falcoxswap.com/?inputCurrency=BNB&outputCurrency=0x09514EcF8270C12101D077B5e8B034B164F71C5f" style="display: block; background: rgba(249, 115, 22, 0.1); border: 1px solid rgba(249, 115, 22, 0.3); border-radius: 8px; padding: 12px; text-decoration: none; text-align: center;">
+                          <a href="https://falcoxswap.com/?inputCurrency=BNB&outputCurrency=0x09514EcF8270C12101D077B5e8B034B164F71C5f" style="display: block; background-color:#17233b; border: 1px solid rgba(249, 115, 22, 0.3); border-radius: 8px; padding: 12px; text-decoration: none; text-align: center;">
                             <span style="display: block; color: #f97316; font-size: 14px; font-weight: 600;">Swap</span>
                             <span style="display: block; color: #64748b; font-size: 11px; margin-top: 2px;">falcoxswap.com</span>
                           </a>
                         </td>
                         <td width="25%" style="padding: 0 6px;">
-                          <a href="https://chat.whatsapp.com/FhahXAGmJ89I1LaQfs0xRw" style="display: block; background: rgba(34, 197, 94, 0.1); border: 1px solid rgba(34, 197, 94, 0.3); border-radius: 8px; padding: 12px; text-decoration: none; text-align: center;">
+                          <a href="https://chat.whatsapp.com/FhahXAGmJ89I1LaQfs0xRw" style="display: block; background-color:#17233b; border: 1px solid rgba(34, 197, 94, 0.3); border-radius: 8px; padding: 12px; text-decoration: none; text-align: center;">
                             <span style="display: block; color: #22c55e; font-size: 14px; font-weight: 600;">WhatsApp</span>
                             <span style="display: block; color: #64748b; font-size: 11px; margin-top: 2px;">Grupo</span>
                           </a>
                         </td>
                         <td width="25%" style="padding-left: 6px;">
-                          <a href="https://t.me/+1Oo1iGBuQ-xjY2Zh" style="display: block; background: rgba(59, 130, 246, 0.1); border: 1px solid rgba(59, 130, 246, 0.3); border-radius: 8px; padding: 12px; text-decoration: none; text-align: center;">
+                          <a href="https://t.me/+1Oo1iGBuQ-xjY2Zh" style="display: block; background-color:#17233b; border: 1px solid rgba(59, 130, 246, 0.3); border-radius: 8px; padding: 12px; text-decoration: none; text-align: center;">
                             <span style="display: block; color: #3b82f6; font-size: 14px; font-weight: 600;">Telegram</span>
                             <span style="display: block; color: #64748b; font-size: 11px; margin-top: 2px;">Grupo</span>
                           </a>
@@ -250,7 +262,8 @@ Deno.serve(async (req: Request) => {
           alternative: true,
         },
       ],
-    });
+    // deno-lint-ignore no-explicit-any
+    } as any);
 
     return new Response(
       JSON.stringify({ success: true, message: "Correo de verificacion enviado" }),

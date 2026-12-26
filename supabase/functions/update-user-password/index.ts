@@ -86,6 +86,8 @@ Deno.serve(async (req: Request) => {
       .from("email_verification_tokens")
       .update({ used_at: new Date().toISOString() })
       .eq("id", tokenRecord.id);
+    // [IMPMAIL1] cambiada la contrasena, no queda ningun otro enlace valido
+    await supabase.from("email_verification_tokens").delete().eq("user_id", tokenRecord.user_id).eq("type", "password_reset").is("used_at", null);
 
     return new Response(
       JSON.stringify({ success: true, message: "Contrasena actualizada exitosamente" }),
