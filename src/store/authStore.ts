@@ -4,7 +4,7 @@ import type { Profile } from '../types/game';
 import type { User, Session } from '@supabase/supabase-js';
 
 // Persistent device ID stored in localStorage (survives browser restarts)
-function getOrCreateDeviceId(): string {
+export function getOrCreateDeviceId(): string {
   const key = 'xnova_device_id';
   let deviceId = localStorage.getItem(key);
   if (!deviceId) {
@@ -518,7 +518,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         p_user_agent: navigator.userAgent,
         p_fingerprint: fingerprint,
         p_country_code: null,
-      }).catch(() => {});
+      }).then(() => {}, () => {});
     } catch (error: unknown) {
       let message = error instanceof Error ? error.message : 'Error al iniciar sesion';
       if (message === 'LOGIN_2FA_REQUIRED') {
@@ -584,7 +584,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         p_user_agent: navigator.userAgent,
         p_fingerprint: fingerprint,
         p_country_code: null,
-      }).catch(() => {});
+      }).then(() => {}, () => {});
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : 'Error al verificar el codigo';
       set({ error: message });

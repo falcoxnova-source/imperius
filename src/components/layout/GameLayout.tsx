@@ -13,6 +13,7 @@ import { OccupationLock } from '../ui/OccupationLock';
 import { LoadingScreen } from '../ui/LoadingScreen';
 import { TutorialOverlay } from '../tutorial/TutorialOverlay';
 import { supabase } from '../../lib/supabase';
+import { getOrCreateDeviceId } from '../../store/authStore';
 
 export function GameLayout() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -34,6 +35,7 @@ export function GameLayout() {
       if (error) console.error('heartbeat error:', error);
     });
     ping();
+    supabase.rpc('track_device', { p_device: getOrCreateDeviceId() }).then(() => {}, () => {}); // [MULTI1]
     const interval = setInterval(ping, 60000);
     return () => clearInterval(interval);
   }, []);

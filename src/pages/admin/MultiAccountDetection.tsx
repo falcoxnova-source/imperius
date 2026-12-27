@@ -21,9 +21,10 @@ import {
   Link2,
 } from 'lucide-react';
 import { useAdminStore } from '../../store/adminStore';
+import { MultiAccountTop } from './MultiAccountTop';
 import type { RiskCluster } from '../../store/adminStore';
 
-type SubTab = 'clusters' | 'suspicious' | 'reports' | 'ips' | 'interactions';
+type SubTab = 'top' | 'clusters' | 'suspicious' | 'reports' | 'ips' | 'interactions';
 
 export function MultiAccountDetection() {
   const {
@@ -43,7 +44,7 @@ export function MultiAccountDetection() {
     reviewMultiaccountReport,
   } = useAdminStore();
 
-  const [subTab, setSubTab] = useState<SubTab>('clusters');
+  const [subTab, setSubTab] = useState<SubTab>('top');
   const [searchQuery, setSearchQuery] = useState('');
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [severityFilter, setSeverityFilter] = useState<string>('all');
@@ -125,6 +126,7 @@ export function MultiAccountDetection() {
   }, [suspiciousInteractions, searchQuery]);
 
   const tabs: { id: SubTab; label: string; icon: typeof BarChart3; count?: number }[] = [
+    { id: 'top', label: 'Top multicuentas', icon: UserX },
     { id: 'clusters', label: 'Grupos de Riesgo', icon: Link2, count: riskClusterStats?.total_pairs ?? 0 },
     { id: 'suspicious', label: 'Sospechosos', icon: AlertTriangle, count: suspiciousAccounts.filter(a => !a.is_reviewed).length },
     { id: 'reports', label: 'Reportes', icon: FileWarning, count: multiaccountReports.filter(r => r.status === 'pending').length },
@@ -159,7 +161,7 @@ export function MultiAccountDetection() {
           </button>
         </div>
 
-        <StatsCards stats={antiMultiStats} clusterStats={riskClusterStats} />
+        {subTab !== 'top' && <StatsCards stats={antiMultiStats} clusterStats={riskClusterStats} />}
 
         <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3 mb-6">
           <div className="relative flex-1 w-full sm:max-w-xs">
@@ -212,6 +214,8 @@ export function MultiAccountDetection() {
             );
           })}
         </div>
+
+        {subTab === 'top' && <MultiAccountTop search={searchQuery} />}
 
         {subTab === 'clusters' && (
           <ClustersTab
