@@ -9,6 +9,7 @@ import { useGameStore } from '../../store/gameStore';
 import { formatNumber } from '../../lib/utils';
 import { useHeroAccess } from '../../lib/casino';
 import { useI18n } from '../../lib/i18n';
+import { HeroRecruit, HeroSellCard, type HeroOffer } from '../../components/game/HeroTrade';
 import { HeroGloryTab, VictoryCelebration, getGloryRank } from '../../components/game/HeroGlory';
 
 interface SlotItem { id: string; name: string; rarity: string; item_level: number; attack_bonus: number; defense_bonus: number; shield_bonus: number; speed_bonus: number; loot_bonus: number; }
@@ -30,6 +31,8 @@ interface HeroShip {
   research_attack?: number; research_defense?: number; research_shield?: number;
   regen_full_hours?: number;
   in_army?: boolean;
+  ranking_points?: number;
+  for_sale?: { listing_id: string; price: number } | null;
 }
 
 interface Expedition {
@@ -170,6 +173,7 @@ function HeroShipPageInner() {
   const { currentPlanet, fetchResources } = useGameStore();
   const { t, language } = useI18n();
   const [ship, setShip] = useState<HeroShip | null>(null);
+  const [offer, setOffer] = useState<HeroOffer | null>(null); // [HEROBUY1] sin héroe: oferta para reclutarlo
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState<Record<string, number>>({});
@@ -206,8 +210,12 @@ function HeroShipPageInner() {
     if (!profile) return;
     const { data, error: err } = await supabase.rpc('get_hero_ship', { p_user_id: profile.id });
     if (err) setError(err.message);
-    else if (data) {
+    else if (data?.locked) {
+      setOffer(data as HeroOffer);
+      setShip(null);
+    } else if (data) {
       const s = data as HeroShip;
+      setOffer(null);
       setShip(s);
       setDisplayedHp(s.hp);
     }
@@ -375,6 +383,7 @@ function HeroShipPageInner() {
 
   if (loading) return <div className="flex items-center justify-center min-h-[400px]"><Loader2 className="w-8 h-8 animate-spin text-[#e2b865]" /></div>;
   if (error) return <div className="flex items-center justify-center min-h-[400px]"><div className="flex items-center gap-2 bg-red-500/10 border border-red-500/30 rounded-lg px-4 py-3 text-sm text-red-400"><AlertCircle className="w-4 h-4" /><span>{error}</span></div></div>;
+  if (offer) return <HeroRecruit offer={offer} onBought={loadAll} />;
   if (!ship) return null;
 
   const xpPct = Math.min(100, Math.round((ship.xp / ship.xp_to_next) * 100));
@@ -389,6 +398,7 @@ function HeroShipPageInner() {
 
   return (
     <div className="max-w-6xl mx-auto space-y-3">
+      {ship.for_sale && <HeroSellCard onChanged={loadAll} />}
       {/* ===== Panel del Heroe ===== */}
       <div className="card-glass relative overflow-hidden !p-0">
         <div className="grid lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
@@ -435,6 +445,12 @@ function HeroShipPageInner() {
                   <span className="h-px flex-1 bg-gradient-to-r from-transparent to-[#8a6a32]" />
                   <span className={`font-cinzel text-xs sm:text-sm uppercase tracking-[0.18em] ${glory.text}`}>{language === 'en' ? `${glory.name} of Rome` : `${glory.name} de Roma`}</span>
                   <span className="h-px flex-1 bg-gradient-to-l from-transparent to-[#8a6a32]" />
+                </div>
+                <div className="mt-1.5 flex items-center justify-center gap-2 flex-wrap text-[11px]">
+                  <span className="px-2 py-0.5 rounded-full border border-[#d6aa55]/50 bg-[#d6aa55]/10 text-[#f6e2a8]">🏆 +{formatNumber(ship.ranking_points ?? 0)} {language === 'en' ? 'ranking points' : 'puntos de clasificación'}</span>
+                  {!ship.for_sale && (
+                    <Link to="/game/market?tab=sell&type=hero" className="px-2 py-0.5 rounded-full border border-emerald-500/40 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/20">🏷️ {language === 'en' ? 'Sell hero' : 'Vender héroe'}</Link>
+                  )}
                 </div>
               </div>
             </div>

@@ -116,10 +116,12 @@ export function FleetPage() {
   // Héroe Imperial acompañando un ataque (validado en el servidor)
   const heroAccess = useHeroAccess(profile?.id);
   const [withHero, setWithHero] = useState(false);
-  const [heroInfo, setHeroInfo] = useState<{ level: number; hp: number; hp_max: number; in_army?: boolean; repair_until?: string | null } | null>(null);
+  const [heroInfo, setHeroInfo] = useState<{ level: number; hp: number; hp_max: number; in_army?: boolean; repair_until?: string | null; locked?: boolean; for_sale?: unknown } | null>(null);
   const heroTargetAllowed = mission === 'attack' && !(target.system === 250 && (target.position === 8 || target.position === 9));
   const heroBlockReason = !heroInfo
     ? null
+    : heroInfo.for_sale
+    ? 'Está en venta en el mercado'
     : heroInfo.in_army
     ? 'Ya está con otro ejército'
     : heroInfo.hp <= 0
@@ -132,7 +134,7 @@ export function FleetPage() {
   useEffect(() => {
     if (!heroAccess || !profile || step !== 3 || mission !== 'attack') return;
     supabase.rpc('get_hero_ship', { p_user_id: profile.id }).then(({ data }) => {
-      if (data) setHeroInfo(data as { level: number; hp: number; hp_max: number; in_army?: boolean; repair_until?: string | null });
+      if (data && !data.locked) setHeroInfo(data as { level: number; hp: number; hp_max: number; in_army?: boolean; repair_until?: string | null });
     });
   }, [heroAccess, profile, step, mission]);
 

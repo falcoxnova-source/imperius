@@ -7057,6 +7057,7 @@ export function AdminPage() {
 function HeroShipAdminSection() {
   // [TUNGAUTO] Costo reinicio en USD (cobrado en TUNG a precio de mercado)
   const [respecUsd, setRespecUsd] = useState(0);
+  const [heroPriceUsd, setHeroPriceUsd] = useState(0); // [HEROBUY1]
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
@@ -7082,6 +7083,8 @@ function HeroShipAdminSection() {
         supabase.from('game_settings').select('key, value').eq('key', 'hero_repair_cost_usd'),
       ]);
       if (costRes.data) setRespecUsd(parseFloat(costRes.data.value) || 0);
+      const { data: hp } = await supabase.from('game_settings').select('value').eq('key', 'hero_price_usd').maybeSingle();
+      if (hp) setHeroPriceUsd(parseFloat(hp.value) || 0);
       const exps = Array.isArray(expsRes.data) ? expsRes.data : [];
       setExpeditions(exps);
       const edits: Record<string, { c: string; r: string; e: string; l: string; d: string }> = {};
@@ -7100,6 +7103,15 @@ function HeroShipAdminSection() {
     };
     load();
   }, []);
+
+  const handleSaveHeroPrice = async () => {
+    setSaving(true); setMessage(null);
+    const { data, error } = await supabase.rpc('admin_update_hero_price_usd', { p_usd: heroPriceUsd });
+    if (error || !data?.success) setMessage({ type: 'error', text: 'Error: ' + (error?.message || data?.error || 'desconocido') });
+    else setMessage({ type: 'success', text: `Precio del Héroe: $${data.usd} (ahora ≈ ${Number(data.tung || 0).toLocaleString()} TUNG)` });
+    setSaving(false);
+    setTimeout(() => setMessage(null), 4000);
+  };
 
   const handleSaveRespec = async () => {
     setSaving(true); setMessage(null);
@@ -7173,6 +7185,21 @@ function HeroShipAdminSection() {
       <div className="flex items-center gap-3">
         <Rocket className="w-6 h-6 text-cyan-400" />
         <h2 className="text-xl font-semibold text-white">Configuracion Nave Heroe</h2>
+      </div>
+
+      {/* [HEROBUY1] Precio de reclutar al Héroe */}
+      <div className="rounded-lg p-4 space-y-3 border border-amber-500/40 bg-amber-500/10">
+        <label className="block text-sm font-semibold text-amber-200">⚔️ Precio para reclutar al Héroe (USDT, se cobra en TUNG)</label>
+        <p className="text-xs text-slate-400">Se paga una sola vez, en TUNG al precio del momento. Reparto: 50% pools / 50% empresa (referido 20% de empresa; accionistas sobre empresa).</p>
+        <div className="flex items-center gap-3">
+          <span className="text-xs text-slate-400">USD</span>
+          <PriceInput type="number" min="0.01" step="0.01" value={heroPriceUsd} onValue={setHeroPriceUsd}
+            className="flex-1 bg-slate-700 border border-slate-600 rounded-lg px-4 py-2 text-white text-sm focus:outline-none focus:border-amber-500" />
+          <button onClick={handleSaveHeroPrice} disabled={saving || heroPriceUsd <= 0}
+            className="flex items-center gap-2 px-4 py-2 bg-amber-600 hover:bg-amber-500 disabled:bg-slate-600 text-white rounded-lg transition-colors text-sm font-medium">
+            {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}Guardar
+          </button>
+        </div>
       </div>
 
       {/* Respec cost */}

@@ -18,11 +18,13 @@ import { GameMedia } from '../../components/ui/GameMedia';
 import { useI18n, translatePlanetName, getShipImage, translateShipName } from '../../lib/i18n';
 import { useNavigate } from 'react-router-dom';
 import { useIsUserPlus } from '../../hooks/useIsUserPlus';
+import { HERO_IMAGE, HeroSellCard, HeroStatsRow, type HeroCardData } from '../../components/game/HeroTrade';
 
 interface MarketListing {
   id: string;
   seller_id: string;
-  listing_type: 'resource' | 'ship' | 'dark_matter' | 'blueprint' | 'colony';
+  listing_type: 'resource' | 'ship' | 'dark_matter' | 'blueprint' | 'colony' | 'hero';
+  hero?: HeroCardData | null;
   item_code: string;
   quantity: number;
   price_per_unit: number;
@@ -119,6 +121,17 @@ const LISTING_ACCENTS: Record<string, {
     badge: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30',
     btn: 'from-emerald-500 to-teal-700 shadow-[0_0_18px_-4px_rgba(52,211,153,0.8)]',
   },
+  // [HEROBUY1]
+  hero: {
+    label: '⚔️ Héroe Imperial',
+    card: 'border-[#d6aa55]/50 hover:border-[#f6e2a8]/80 hover:shadow-[0_0_32px_-6px_rgba(214,170,85,0.7)]',
+    orb: 'bg-[#d6aa55]/30',
+    tile: 'from-[#7a5522]/60 via-[#3a2a16]/50 to-black/40',
+    ring: 'ring-[#d6aa55]/40',
+    text: 'text-[#f6e2a8]',
+    badge: 'bg-[#d6aa55]/20 text-[#f6e2a8] border-[#d6aa55]/50',
+    btn: 'from-[#d6aa55] to-[#8a6a32] shadow-[0_0_18px_-4px_rgba(214,170,85,0.9)]',
+  },
 };
 
 // [COLMKT1] Datos visibles de una colonia en venta (solo para mostrar; el servidor valida todo)
@@ -149,7 +162,7 @@ interface SupplyBox {
   price_fxu: number;
   price_usdt: number;
 }
-type FilterType = 'all' | 'resource' | 'ship' | 'dark_matter' | 'blueprint' | 'colony';
+type FilterType = 'all' | 'resource' | 'ship' | 'dark_matter' | 'blueprint' | 'colony' | 'hero';
 type SortType = 'newest' | 'price_low' | 'price_high';
 
 const ITEMS_PER_PAGE_MOBILE = 4;
@@ -181,8 +194,11 @@ export function MarketPage() {
   const [myFeeInfo, setMyFeeInfo] = useState<{ fee_percent: number; is_plus: boolean; rank: number } | null>(null);
   const MARKET_FEE_PERCENT = myFeeInfo?.fee_percent ?? feeSettings.market_fee_percent;
   const heroAccess = useHeroAccess(profile?.id);
-  const [activeTab, setActiveTab] = useState<TabType>(() =>
-    new URLSearchParams(window.location.search).get('tab') === 'hero_items' ? 'hero_items' : 'browse');
+  const [activeTab, setActiveTab] = useState<TabType>(() => {
+    const tab = new URLSearchParams(window.location.search).get('tab');
+    return tab === 'hero_items' || tab === 'sell' ? tab : 'browse';
+  });
+  const wantsHero = new URLSearchParams(window.location.search).get('type') === 'hero';
   const [listings, setListings] = useState<MarketListing[]>([]);
   const [myListings, setMyListings] = useState<MarketListing[]>([]);
   const [transactions, setTransactions] = useState<any[]>([]);
@@ -204,7 +220,7 @@ export function MarketPage() {
   // [COLMKT7] Plazas de planeta del comprador segun Astrofisica (el servidor lo valida igual)
   const [colonySlots, setColonySlots] = useState<{ owned: number; max: number; astro: number } | null>(null);
 
-  const [filterType, setFilterType] = useState<FilterType>('all');
+  const [filterType, setFilterType] = useState<FilterType>(wantsHero ? 'hero' : 'all');
   const [sortType, setSortType] = useState<SortType>('newest');
   const [searchQuery, setSearchQuery] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
@@ -228,6 +244,7 @@ export function MarketPage() {
   });
   // [COLMKT2] "Colonia" como opcion de Tipo de Item en la pestana de venta
   const [sellColonyMode, setSellColonyMode] = useState(false);
+  const [sellHeroMode, setSellHeroMode] = useState(wantsHero);
   const [priceInputStr, setPriceInputStr] = useState('1');
   const [priceRef, setPriceRef] = useState<{
     reference_avg: number | null;
@@ -768,7 +785,7 @@ export function MarketPage() {
   const getItemName = (type: string, code: string): string => {
     if (type === 'resource') return RESOURCE_LABELS[code] || code;
     if (type === 'dark_matter') return t.market.darkMatter;
-    if (type === 'colony') return code;
+    if (type === 'colony' || type === 'hero') return code;
     if (type === 'blueprint') {
       const bp = blueprintTypes.find(b => b.code === code);
       return bp?.name || code;
@@ -787,6 +804,7 @@ export function MarketPage() {
     if (type === 'resource') return RESOURCE_IMAGES[code];
     if (type === 'blueprint') return BLUEPRINT_IMAGE;
     if (type === 'ship') return getShipImageUrl(code);
+    if (type === 'hero') return HERO_IMAGE;
     return undefined;
   };
 
@@ -1097,7 +1115,7 @@ export function MarketPage() {
         return;
       }
 
-      setSuccess(listing.listing_type === 'colony' ? (result.message || 'Sub-Ciudad comprada') : t.market.purchaseSuccess);
+      setSuccess(listing.listing_type === 'colony' ? (result.message || 'Sub-Ciudad comprada') : listing.listing_type === 'hero' ? (result.message || 'Héroe comprado') : t.market.purchaseSuccess);
       refreshProfile();
       fetchResources(currentPlanet.id);
       fetchShips(currentPlanet.id);
@@ -1335,8 +1353,13 @@ export function MarketPage() {
     <div>
       <label className="block text-sm text-gray-400 mb-2">{t.market.itemType}</label>
       <select
-        value={sellColonyMode ? 'colony' : newListing.type}
+        value={sellHeroMode ? 'hero' : sellColonyMode ? 'colony' : newListing.type}
         onChange={(e) => {
+          setSellHeroMode(e.target.value === 'hero');
+          if (e.target.value === 'hero') {
+            setSellColonyMode(false);
+            return;
+          }
           if (e.target.value === 'colony') {
             setSellColonyMode(true);
             return;
@@ -1353,6 +1376,7 @@ export function MarketPage() {
         <option value="resource" className="bg-space-800 text-white">{t.market.resource}</option>
         <option value="ship" className="bg-space-800 text-white">{t.market.ship}{!isPlus ? ' (VIP)' : ''}</option>
         <option value="colony" className="bg-space-800 text-white">Sub-Ciudad{!isPlus ? ' (VIP)' : ''}</option>
+        {heroAccess && <option value="hero" className="bg-space-800 text-white">⚔️ Héroe Imperial</option>}
       </select>
     </div>
   );
@@ -1491,7 +1515,7 @@ export function MarketPage() {
                       <div className="flex items-center gap-2">
                         <Filter className="w-5 h-5 text-gray-400" />
                         <div className="flex gap-1 flex-wrap">
-                          {(['all', 'resource', 'ship', 'blueprint', 'colony'] as FilterType[]).map((type) => (
+                          {(['all', 'resource', 'ship', 'blueprint', 'colony', ...(heroAccess ? ['hero'] : [])] as FilterType[]).map((type) => (
                             <button
                               key={type}
                               onClick={() => setFilterType(type)}
@@ -1505,6 +1529,7 @@ export function MarketPage() {
                                type === 'resource' ? t.market.resource :
                                type === 'ship' ? t.market.ship :
                                type === 'blueprint' ? 'Planos' :
+                               type === 'hero' ? '⚔️ Héroes' :
                                type === 'colony' ? 'Sub-Ciudades' : t.market.darkMatter}
                             </button>
                           ))}
@@ -1605,6 +1630,8 @@ export function MarketPage() {
                                       <Moon className="w-3 h-3" /> Incluye Castra de Diana
                                     </span>
                                   ) : null
+                                ) : listing.listing_type === 'hero' ? (
+                                  listing.hero ? <span className="absolute top-2 right-2 px-2 py-0.5 rounded-full border border-[#d6aa55]/60 bg-black/60 font-cinzel text-xs font-black text-[#f6e2a8]">Nv {listing.hero.level}</span> : null
                                 ) : (
                                 <span className="absolute top-2 right-2 text-[10px] px-2 py-0.5 rounded-full border border-white/10 bg-black/50 text-white font-mono backdrop-blur-sm">
                                   x{formatNumber(listing.quantity)}
@@ -1623,6 +1650,7 @@ export function MarketPage() {
                             <p className="text-xs text-gray-400 truncate mt-0.5">
                               {t.market.seller}: <span className="text-cyber-blue">{listing.seller?.username}</span>
                             </p>
+                            {listing.listing_type === 'hero' && listing.hero && <div className="mt-2"><HeroStatsRow hero={listing.hero} /></div>}
                             {listing.listing_type === 'colony' && listing.planet_id && colonyInfo[listing.planet_id] && (
                               <p className="text-[11px] text-indigo-300/90 truncate mt-0.5">
                                 {colonyInfo[listing.planet_id].name} · Campos {colonyInfo[listing.planet_id].fields_used}/{colonyInfo[listing.planet_id].fields_max}
@@ -1652,7 +1680,7 @@ export function MarketPage() {
                               </p>
                             </div>
                             <div className="text-right flex-shrink-0">
-                              {listing.listing_type !== 'colony' && (
+                              {listing.listing_type !== 'colony' && listing.listing_type !== 'hero' && (
                                 <p className="text-[11px] text-gray-300 font-mono whitespace-nowrap">{listing.price_per_unit} /u</p>
                               )}
                               <p className="text-[10px] text-red-400/90 whitespace-nowrap">
@@ -1852,7 +1880,16 @@ export function MarketPage() {
                   </div>
                 )}
 
-                {sellColonyMode ? (
+                {sellHeroMode ? (
+                  <>
+                    <div className="md:w-1/2">{renderItemTypeSelect()}</div>
+                    <HeroSellCard
+                      feePercent={MARKET_FEE_PERCENT}
+                      disabled={processing || profile?.vacation_mode === true}
+                      onChanged={(msg) => { setSuccess(msg); loadListings(); }}
+                    />
+                  </>
+                ) : sellColonyMode ? (
                   <>
                     <div className="md:w-1/2">{renderItemTypeSelect()}</div>
                     <ColonySellSection
@@ -3043,6 +3080,7 @@ export function MarketPage() {
       {buyModal && (() => {
         const bAcc = LISTING_ACCENTS[buyModal.listing.listing_type] ?? LISTING_ACCENTS.ship;
         const isColony = buyModal.listing.listing_type === 'colony';
+        const isHero = buyModal.listing.listing_type === 'hero';
         const bColony = isColony && buyModal.listing.planet_id ? colonyInfo[buyModal.listing.planet_id] : undefined;
         const bImg = isColony ? getColonyImage(buyModal.listing) : getItemImageUrl(buyModal.listing.listing_type, buyModal.listing.item_code);
         const colonyFull = isColony && colonySlots !== null && colonySlots.owned >= colonySlots.max;
@@ -3101,7 +3139,7 @@ export function MarketPage() {
                     {bColony ? <>{bColony.name} · Campos {bColony.fields_used}/{bColony.fields_max}</> : null}
                     {bColony?.has_moon && <span className="ml-1 text-indigo-300">· Incluye Castra de Diana</span>}
                   </p>
-                ) : (
+                ) : isHero ? null : (
                 <p className="text-xs text-gray-300">
                   {t.market.available}: <span className="text-white font-mono">{formatNumber(buyModal.listing.quantity)}</span>
                   <span className="mx-1 text-gray-500">|</span>
@@ -3112,6 +3150,12 @@ export function MarketPage() {
             </div>
 
             <div className="relative p-4 space-y-4">
+              {isHero && buyModal.listing.hero && (
+                <div className="rounded-lg border border-[#d6aa55]/50 bg-[#d6aa55]/10 p-3 space-y-2">
+                  <HeroStatsRow hero={buyModal.listing.hero} />
+                  <p className="text-[11px] text-[#e9d6a6]/80">Lo recibes con su nivel y sus atributos, sin equipo. Solo puedes comprarlo si no tienes Héroe.</p>
+                </div>
+              )}
               {isColony ? (
                 <div className="rounded-lg border border-emerald-500/40 bg-emerald-500/10 p-3 text-xs text-emerald-200 space-y-1">
                   <p className="flex items-center gap-1 font-semibold"><Globe className="w-4 h-4" /> Compra de Sub-Ciudad</p>
@@ -3136,7 +3180,7 @@ export function MarketPage() {
               {isColony && bColony ? (
                 <ColonyDepositsInfo deposits={bColony.deposits} />
               ) : null}
-              {isColony ? null : (
+              {isColony || isHero ? null : (
               <div>
                 <label className="block text-sm text-gray-400 mb-2">
                   {t.market.quantityToBuy}
