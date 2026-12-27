@@ -7,6 +7,7 @@ import { MultiAccountDetection } from './MultiAccountDetection';
 import { RecaptchaSection } from './RecaptchaSection';
 import { PremiumMissionsPricingSection } from './PremiumMissionsPricingSection';
 import { RaffleAdminPanel } from './RaffleAdminPanel';
+import { SupremeAiPanel } from './SupremeAiPanel';
 import { AdminP2PDisputes } from './AdminP2PDisputes';
 import { AdminKYC } from './AdminKYC';
 import { AdminDepletionSection } from './AdminDepletionSection';
@@ -89,6 +90,20 @@ import {
   Factory,
   Plus,
 } from 'lucide-react';
+
+/** Campo de precio: al pulsarlo se selecciona todo y se puede dejar vacio mientras se escribe (sin el 0 pegado). */
+function PriceInput({ value, onValue, ...rest }: { value: number; onValue: (v: number) => void; type?: string; step?: string; min?: string; className?: string }) {
+  const [text, setText] = useState<string | null>(null);
+  return (
+    <input
+      {...rest}
+      value={text ?? String(value ?? 0)}
+      onFocus={(e) => { setText(e.target.value); e.target.select(); }}
+      onChange={(e) => { setText(e.target.value); onValue(Number(e.target.value) || 0); }}
+      onBlur={() => setText(null)}
+    />
+  );
+}
 
 export function AdminPage() {
   const {
@@ -195,7 +210,7 @@ export function AdminPage() {
       ? `$${(tung * tungPriceUsd).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
       : '—';
   const [chartPeriod, setChartPeriod] = useState<'daily' | 'weekly' | 'monthly'>('daily');
-  const [activeTab, setActiveTab] = useState<'dashboard' | 'auditoria' | 'speeds' | 'fees' | 'fxu' | 'officers' | 'cosmetics' | 'smtp' | 'wallet' | 'antimulti' | 'broadcast' | 'users' | 'jackpot' | 'plus' | 'supply_boxes' | 'blueprints' | 'hallOfFame' | 'maintenance' | 'inactive' | 'protection' | 'recaptcha' | 'twitter' | 'market' | 'lottery' | 'raffles' | 'bots' | 'npc_roles' | 'p2p_disputes' | 'kyc' | 'inventory' | 'hero' | 'wars' | 'depletion' | 'premium_missions' | 'accionistas'>('dashboard');
+  const [activeTab, setActiveTab] = useState<'dashboard' | 'auditoria' | 'speeds' | 'fees' | 'fxu' | 'officers' | 'cosmetics' | 'smtp' | 'wallet' | 'antimulti' | 'broadcast' | 'users' | 'jackpot' | 'plus' | 'supply_boxes' | 'blueprints' | 'hallOfFame' | 'maintenance' | 'inactive' | 'protection' | 'recaptcha' | 'twitter' | 'market' | 'lottery' | 'raffles' | 'bots' | 'npc_roles' | 'p2p_disputes' | 'kyc' | 'inventory' | 'hero' | 'wars' | 'depletion' | 'premium_missions' | 'accionistas' | 'ia_suprema'>('dashboard');
 
   // Jackpot state
   const [jackpotContributionRate, setJackpotContributionRate] = useState(10);
@@ -359,6 +374,8 @@ export function AdminPage() {
     plus_expires_at?: string | null;
     is_banned?: boolean;
     fee_exempt?: boolean;
+    pro_expires_at?: string | null;
+    shield_until?: string | null;
   }>>([]);
   const [usersPage, setUsersPage] = useState(0);
   const [totalUsers, setTotalUsers] = useState(0);
@@ -366,6 +383,8 @@ export function AdminPage() {
   const [economyUser, setEconomyUser] = useState<{ id: string; username: string } | null>(null);
   const [resendingVerification, setResendingVerification] = useState<string | null>(null);
   const [togglingPlus, setTogglingPlus] = useState<string | null>(null);
+  const [togglingPro, setTogglingPro] = useState<string | null>(null);
+  const [grantingShield, setGrantingShield] = useState<string | null>(null);
   const [togglingBan, setTogglingBan] = useState<string | null>(null);
   const [togglingFee, setTogglingFee] = useState<string | null>(null);
   const USERS_PER_PAGE = 50;
@@ -585,8 +604,23 @@ export function AdminPage() {
         feeExempt = new Set((exemptRows || []).map((r: { user_id: string }) => r.user_id));
       }
 
+      // [IASUP1] IA suprema y Escudo de Paz vigentes de los usuarios listados (RPC solo admin)
+      let proMap: Record<string, string> = {};
+      let shieldMap: Record<string, string> = {};
+      if (rows.length > 0) {
+        const ids = rows.map((u) => u.id);
+        const [pro, shield] = await Promise.all([
+          supabase.rpc('admin_autopilot_pro_status', { p_user_ids: ids }),
+          supabase.rpc('admin_peace_shield_status', { p_user_ids: ids }),
+        ]);
+        if (pro.data && typeof pro.data === 'object') proMap = pro.data as Record<string, string>;
+        if (shield.data && typeof shield.data === 'object') shieldMap = shield.data as Record<string, string>;
+      }
+
       setUsers(rows.map((u) => ({
         ...u,
+        pro_expires_at: proMap[u.id] || null,
+        shield_until: shieldMap[u.id] || null,
         is_plus: !!plusMap[u.id],
         plus_expires_at: plusMap[u.id] || null,
         fee_exempt: feeExempt.has(u.id),
@@ -659,6 +693,82 @@ export function AdminPage() {
     } catch (error) {
       console.error('Error toggling autopilot:', error);
       alert('Error al cambiar piloto automatico');
+    }
+  };
+
+  // [IASUP1] Dar / quitar la IA suprema (Sol Invictus) por dias, sin cobro
+  const handleSetAutopilotPro = async (userId: string, username: string, current: string | null | undefined) => {
+    // P = permanente (sin vencimiento) -> se envía -1.
+    const parseChoice = (c: string) => (c.trim().toUpperCase() === 'P' ? -1 : parseInt(c, 10));
+    let days = 0;
+    if (current) {
+      const estado = new Date(current).getUTCFullYear() >= 2099
+        ? 'PERMANENTE (sin vencimiento)'
+        : `hasta ${new Date(current).toLocaleString()}`;
+      const choice = prompt(
+        `Sol Invictus (IA suprema) de "${username}" activo ${estado}.\n\n` +
+        'Escribe:\n  0 = Quitar la IA suprema\n  7 / 30 / 90 = Sumar esos días\n  P = Dejarlo PERMANENTE (sin vencimiento)',
+        '0'
+      );
+      if (choice === null) return;
+      days = parseChoice(choice);
+    } else {
+      const choice = prompt(
+        `Activar Sol Invictus (IA suprema) a "${username}" (sin cobro).\n\n` +
+        'Escribe:\n  7 / 30 / 90 = Días (máx. 365)\n  P = PERMANENTE (sin vencimiento)',
+        '30'
+      );
+      if (choice === null) return;
+      days = parseChoice(choice);
+      if (days === 0) return;
+    }
+    if (Number.isNaN(days) || days < -1 || days > 365) {
+      alert('Valor inválido: escribe 0, días (1 a 365) o P para permanente');
+      return;
+    }
+    setTogglingPro(userId);
+    try {
+      const { data, error } = await supabase.rpc('admin_set_autopilot_pro', { p_user_id: userId, p_days: days });
+      if (error) throw error;
+      const result = data as { success: boolean; error?: string };
+      if (!result?.success) alert('Error: ' + (result?.error || 'Error desconocido'));
+      fetchUsers(usersPage, userSearchTerm);
+    } catch (error) {
+      alert('Error: ' + (error instanceof Error ? error.message : 'Error al cambiar la IA suprema'));
+    } finally {
+      setTogglingPro(null);
+    }
+  };
+
+  // [PSADMIN1] Dar Escudo de Paz sin cobro (mismas reglas que regalar un escudo)
+  const handleGrantPeaceShield = async (userId: string, username: string, current: string | null | undefined) => {
+    const choice = prompt(
+      `Escudo de Paz para "${username}" (sin cobro).\n` +
+      (current ? `Ya tiene escudo hasta ${new Date(current).toLocaleString()}: los días se suman.\n` : '') +
+      '\nEscribe cuántos días (1 a 15, máximo 15 acumulados):',
+      '1'
+    );
+    if (choice === null) return;
+    const days = Number(choice.trim());
+    if (!Number.isInteger(days) || days < 1 || days > 15) {
+      alert('Valor inválido: escribe un número de 1 a 15');
+      return;
+    }
+    setGrantingShield(userId);
+    try {
+      const { data, error } = await supabase.rpc('admin_grant_peace_shield', { p_user_id: userId, p_days: days });
+      if (error) throw error;
+      const result = data as { success: boolean; error?: string; until?: string };
+      if (result?.success) {
+        alert(`Escudo de Paz activado a "${username}" hasta ${new Date(result.until as string).toLocaleString()}`);
+        fetchUsers(usersPage, userSearchTerm);
+      } else {
+        alert('Error: ' + (result?.error || 'Error desconocido'));
+      }
+    } catch (error) {
+      alert('Error: ' + ((error as { message?: string })?.message || 'No se pudo activar el escudo'));
+    } finally {
+      setGrantingShield(null);
     }
   };
 
@@ -2095,6 +2205,7 @@ export function AdminPage() {
     { id: 'raffles' as const, label: 'Rifas', icon: Gift },
     { id: 'bots' as const, label: 'Bots NPC', icon: Bot },
     { id: 'npc_roles' as const, label: 'Roles NPC', icon: Crown },
+    { id: 'ia_suprema' as const, label: 'IA Suprema', icon: Star },
     { id: 'hero' as const, label: 'Nave Heroe', icon: Rocket },
     { id: 'wars' as const, label: 'Guerras', icon: Swords },
     { id: 'depletion' as const, label: 'Agotamiento', icon: Globe },
@@ -3626,6 +3737,27 @@ export function AdminPage() {
                               <>Fee retiro: {user.fee_exempt ? 'Exento' : 'Cobra'}</>
                             )}
                           </button>
+                          <button
+                            onClick={() => handleGrantPeaceShield(user.id, user.username, user.shield_until)}
+                            disabled={grantingShield === user.id}
+                            className={`inline-flex items-center gap-1 whitespace-nowrap px-2 py-1 text-xs rounded transition-colors disabled:opacity-50 ${
+                              user.shield_until
+                                ? 'bg-emerald-600/30 hover:bg-emerald-600/50 border border-emerald-500/50 text-emerald-300'
+                                : 'bg-slate-700/50 hover:bg-slate-600/50 border border-slate-600/50 text-slate-400'
+                            }`}
+                            title={user.shield_until
+                              ? `Escudo de Paz hasta ${new Date(user.shield_until).toLocaleString()} - click para sumar días`
+                              : 'Activar Escudo de Paz (sin cobro)'}
+                          >
+                            {grantingShield === user.id ? (
+                              <Loader2 className="w-3 h-3 animate-spin" />
+                            ) : (
+                              <>
+                                <ShieldCheck className="w-3 h-3" />
+                                Escudo {user.shield_until ? new Date(user.shield_until).toLocaleDateString() : 'OFF'}
+                              </>
+                            )}
+                          </button>
                           {!user.email_verified && (
                             <button
                               onClick={() => handleManualVerification(user.id)}
@@ -3644,6 +3776,7 @@ export function AdminPage() {
                           </div>
                         </td>
                         <td className="py-3 px-4 text-center">
+                          <div className="flex flex-col items-center gap-1">
                           <button
                             onClick={() => handleToggleAutopilotEligible(user.id, user.autopilot_eligible)}
                             className={`inline-flex items-center gap-1 px-2 py-1 text-xs rounded transition-colors ${
@@ -3656,6 +3789,25 @@ export function AdminPage() {
                             🤖 {user.autopilot_eligible ? 'ON' : 'OFF'}
                             {user.autopilot_active && <span className="w-2 h-2 bg-green-400 rounded-full animate-pulse"></span>}
                           </button>
+                          <button
+                            onClick={() => handleSetAutopilotPro(user.id, user.username, user.pro_expires_at)}
+                            disabled={togglingPro === user.id}
+                            className={`inline-flex items-center gap-1 whitespace-nowrap px-2 py-1 text-xs rounded transition-colors disabled:opacity-50 ${
+                              user.pro_expires_at
+                                ? 'bg-yellow-600/30 hover:bg-yellow-600/50 border border-yellow-400/60 text-yellow-200'
+                                : 'bg-slate-700/50 hover:bg-slate-600/50 border border-slate-600/50 text-slate-400'
+                            }`}
+                            title={user.pro_expires_at
+                              ? (new Date(user.pro_expires_at).getUTCFullYear() >= 2099
+                                ? 'IA suprema PERMANENTE - click para cambiar o quitar'
+                                : `IA suprema hasta ${new Date(user.pro_expires_at).toLocaleDateString()} - click para sumar días, dejar permanente o quitar`)
+                              : 'Dar Sol Invictus (IA suprema) sin cobro'}
+                          >
+                            ☀️ Sol Invictus {user.pro_expires_at
+                              ? (new Date(user.pro_expires_at).getUTCFullYear() >= 2099 ? '∞' : new Date(user.pro_expires_at).toLocaleDateString())
+                              : 'OFF'}
+                          </button>
+                          </div>
                         </td>
                         <td className="py-3 px-4 text-center">
                           <button
@@ -5232,30 +5384,30 @@ export function AdminPage() {
                   <div className="grid grid-cols-3 gap-3">
                     <div>
                       <label className="block text-xs text-slate-400 mb-1">7 dias</label>
-                      <input
+                      <PriceInput
                         type="number"
                         value={officer.dark_matter_cost_7d}
-                        onChange={(e) => updateOfficerPrice(officer.id, 'dark_matter_cost_7d', Number(e.target.value))}
+                        onValue={(v) => updateOfficerPrice(officer.id, 'dark_matter_cost_7d', v)}
                         min="0"
                         className="w-full px-2 py-1.5 bg-slate-800 border border-slate-600 rounded text-white text-sm focus:outline-none focus:border-blue-500"
                       />
                     </div>
                     <div>
                       <label className="block text-xs text-slate-400 mb-1">30 dias</label>
-                      <input
+                      <PriceInput
                         type="number"
                         value={officer.dark_matter_cost_30d}
-                        onChange={(e) => updateOfficerPrice(officer.id, 'dark_matter_cost_30d', Number(e.target.value))}
+                        onValue={(v) => updateOfficerPrice(officer.id, 'dark_matter_cost_30d', v)}
                         min="0"
                         className="w-full px-2 py-1.5 bg-slate-800 border border-slate-600 rounded text-white text-sm focus:outline-none focus:border-blue-500"
                       />
                     </div>
                     <div>
                       <label className="block text-xs text-slate-400 mb-1">90 dias</label>
-                      <input
+                      <PriceInput
                         type="number"
                         value={officer.dark_matter_cost_90d}
-                        onChange={(e) => updateOfficerPrice(officer.id, 'dark_matter_cost_90d', Number(e.target.value))}
+                        onValue={(v) => updateOfficerPrice(officer.id, 'dark_matter_cost_90d', v)}
                         min="0"
                         className="w-full px-2 py-1.5 bg-slate-800 border border-slate-600 rounded text-white text-sm focus:outline-none focus:border-blue-500"
                       />
@@ -5272,30 +5424,30 @@ export function AdminPage() {
                   <div className="grid grid-cols-3 gap-3">
                     <div>
                       <label className="block text-xs text-slate-400 mb-1">7 dias</label>
-                      <input
+                      <PriceInput
                         type="number"
                         value={officer.fxu_cost_7d}
-                        onChange={(e) => updateOfficerPrice(officer.id, 'fxu_cost_7d', Number(e.target.value))}
+                        onValue={(v) => updateOfficerPrice(officer.id, 'fxu_cost_7d', v)}
                         min="0"
                         className="w-full px-2 py-1.5 bg-slate-800 border border-slate-600 rounded text-white text-sm focus:outline-none focus:border-orange-500"
                       />
                     </div>
                     <div>
                       <label className="block text-xs text-slate-400 mb-1">30 dias</label>
-                      <input
+                      <PriceInput
                         type="number"
                         value={officer.fxu_cost_30d}
-                        onChange={(e) => updateOfficerPrice(officer.id, 'fxu_cost_30d', Number(e.target.value))}
+                        onValue={(v) => updateOfficerPrice(officer.id, 'fxu_cost_30d', v)}
                         min="0"
                         className="w-full px-2 py-1.5 bg-slate-800 border border-slate-600 rounded text-white text-sm focus:outline-none focus:border-orange-500"
                       />
                     </div>
                     <div>
                       <label className="block text-xs text-slate-400 mb-1">90 dias</label>
-                      <input
+                      <PriceInput
                         type="number"
                         value={officer.fxu_cost_90d}
-                        onChange={(e) => updateOfficerPrice(officer.id, 'fxu_cost_90d', Number(e.target.value))}
+                        onValue={(v) => updateOfficerPrice(officer.id, 'fxu_cost_90d', v)}
                         min="0"
                         className="w-full px-2 py-1.5 bg-slate-800 border border-slate-600 rounded text-white text-sm focus:outline-none focus:border-orange-500"
                       />
@@ -5312,11 +5464,11 @@ export function AdminPage() {
                   <div className="grid grid-cols-3 gap-3">
                     <div>
                       <label className="block text-xs text-slate-400 mb-1">7 dias</label>
-                      <input
+                      <PriceInput
                         type="number"
                         step="0.01"
                         value={officer.usdt_cost_7d ?? 0}
-                        onChange={(e) => updateOfficerPrice(officer.id, 'usdt_cost_7d', Number(e.target.value))}
+                        onValue={(v) => updateOfficerPrice(officer.id, 'usdt_cost_7d', v)}
                         min="0"
                         className="w-full px-2 py-1.5 bg-slate-800 border border-slate-600 rounded text-white text-sm focus:outline-none focus:border-emerald-500"
                       />
@@ -5326,11 +5478,11 @@ export function AdminPage() {
                     </div>
                     <div>
                       <label className="block text-xs text-slate-400 mb-1">30 dias</label>
-                      <input
+                      <PriceInput
                         type="number"
                         step="0.01"
                         value={officer.usdt_cost_30d ?? 0}
-                        onChange={(e) => updateOfficerPrice(officer.id, 'usdt_cost_30d', Number(e.target.value))}
+                        onValue={(v) => updateOfficerPrice(officer.id, 'usdt_cost_30d', v)}
                         min="0"
                         className="w-full px-2 py-1.5 bg-slate-800 border border-slate-600 rounded text-white text-sm focus:outline-none focus:border-emerald-500"
                       />
@@ -5340,11 +5492,11 @@ export function AdminPage() {
                     </div>
                     <div>
                       <label className="block text-xs text-slate-400 mb-1">90 dias</label>
-                      <input
+                      <PriceInput
                         type="number"
                         step="0.01"
                         value={officer.usdt_cost_90d ?? 0}
-                        onChange={(e) => updateOfficerPrice(officer.id, 'usdt_cost_90d', Number(e.target.value))}
+                        onValue={(v) => updateOfficerPrice(officer.id, 'usdt_cost_90d', v)}
                         min="0"
                         className="w-full px-2 py-1.5 bg-slate-800 border border-slate-600 rounded text-white text-sm focus:outline-none focus:border-emerald-500"
                       />
@@ -6478,6 +6630,12 @@ export function AdminPage() {
 
       {activeTab === 'bots' && (
         <BotMonitorSection />
+      )}
+
+      {activeTab === 'ia_suprema' && (
+        <div className="bg-slate-800/50 border border-slate-700/50 rounded-lg p-6">
+          <SupremeAiPanel />
+        </div>
       )}
 
       {activeTab === 'npc_roles' && (

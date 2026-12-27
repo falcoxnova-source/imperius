@@ -42,12 +42,16 @@ export function usePeaceShieldStatus(pollMs = 60000) {
 
   useEffect(() => {
     reload();
-    const id = setInterval(reload, pollMs);
+    // con la pestaña oculta no se consulta; al volver a ella se actualiza al momento
+    const id = setInterval(() => { if (!document.hidden) reload(); }, pollMs);
     const onChange = () => reload();
+    const onVisible = () => { if (!document.hidden) reload(); };
     window.addEventListener(CHANGED_EVENT, onChange);
+    document.addEventListener('visibilitychange', onVisible);
     return () => {
       clearInterval(id);
       window.removeEventListener(CHANGED_EVENT, onChange);
+      document.removeEventListener('visibilitychange', onVisible);
     };
   }, [reload, pollMs]);
 
@@ -108,7 +112,7 @@ export function PeaceShieldAttackWarning({ action = 'ataque' }: { action?: strin
 
 /** Barra compacta para Visión General + modal de compra */
 export function PeaceShieldWidget() {
-  const { status, skew, reload } = usePeaceShieldStatus(60000);
+  const { status, skew, reload } = usePeaceShieldStatus(20000);
   const [open, setOpen] = useState(false);
   const now = useNow(skew, 1000);
 
@@ -138,7 +142,7 @@ export function PeaceShieldWidget() {
     <>
       <button
         type="button"
-        onClick={() => setOpen(true)}
+        onClick={() => { setOpen(true); reload(); }}
         className={`group relative w-full overflow-hidden rounded-xl border bg-gradient-to-r to-transparent px-3 py-2.5 text-left transition-all ${tone}`}
       >
         <span className="pointer-events-none absolute inset-y-0 -left-1/3 w-1/3 skew-x-[-20deg] bg-gradient-to-r from-transparent via-white/10 to-transparent opacity-0 group-hover:opacity-100 group-hover:translate-x-[400%] transition-all duration-1000" />

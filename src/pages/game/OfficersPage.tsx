@@ -17,6 +17,7 @@ import { useAuthStore } from '../../store/authStore';
 import { useGameStore } from '../../store/gameStore';
 import { formatNumber } from '../../lib/utils';
 import { useI18n, translateOfficerName, translateOfficerDescription } from '../../lib/i18n';
+import { GOD_IMAGES } from '../../lib/gods';
 import { MediaDisplay } from '../../components/ui/MediaDisplay';
 import { GiftItemModal } from '../../components/game/GiftItemModal';
 import type { OfficerType, UserOfficer } from '../../types/game';
@@ -38,17 +39,8 @@ const officerColors: Record<string, { bg: string; border: string; text: string; 
   engineer: { bg: 'bg-orange-500/20', border: 'border-orange-500/50', text: 'text-orange-400', gradient: 'from-orange-500/30' },
   geologist: { bg: 'bg-emerald-500/20', border: 'border-emerald-500/50', text: 'text-emerald-400', gradient: 'from-emerald-500/30' },
   technocrat: { bg: 'bg-cyan-500/20', border: 'border-cyan-500/50', text: 'text-cyan-400', gradient: 'from-cyan-500/30' },
+  android_pro: { bg: 'bg-yellow-400/20', border: 'border-yellow-300/70', text: 'text-yellow-300', gradient: 'from-yellow-400/40' },
   android: { bg: 'bg-purple-500/20', border: 'border-purple-500/50', text: 'text-purple-400', gradient: 'from-purple-500/30' },
-};
-
-// Imagenes de los dioses (public/Imagenes/Dioses), solo UI
-const godImages: Record<string, string> = {
-  commander: encodeURI('/Imagenes/Dioses/General romano bajo un cielo de tormenta_11zon.webp'),
-  admiral: encodeURI('/Imagenes/Dioses/Mythic Sea King and Golden Trident_11zon.webp'),
-  engineer: encodeURI('/Imagenes/Dioses/Hades and Cerberus in the Underworld_11zon.webp'),
-  geologist: encodeURI('/Imagenes/Dioses/Mythic Blacksmith of the Golden Forge_11zon.webp'),
-  technocrat: encodeURI('/Imagenes/Dioses/Diosa Minerva en la biblioteca dorada_11zon.webp'),
-  android: encodeURI('/Imagenes/Dioses/Zeus en su trono de tormenta_11zon.webp'),
 };
 
 export function OfficersPage() {
@@ -155,6 +147,7 @@ export function OfficersPage() {
     const diff = expires.getTime() - now.getTime();
 
     if (diff <= 0) return t.officers.expired;
+    if (expires.getUTCFullYear() >= 2099) return '∞ Permanente';
 
     const days = Math.floor(diff / (1000 * 60 * 60 * 24));
     const hours = Math.floor((diff % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
@@ -229,6 +222,14 @@ export function OfficersPage() {
       case 'spy_bonus':
         bonuses.push(`+${officer.bonus_value} ${t.officers.spyLevels}`);
         break;
+      // [IASUP1] Dios supremo: IA que gobierna el imperio
+      case 'autopilot_pro':
+        bonuses.push('Gobierna tu imperio 24/7, por encima de Júpiter');
+        bonuses.push('Reacciona al instante: obras siempre en marcha');
+        bonuses.push('Elige la mina más rentable e investiga con metas');
+        bonuses.push('Defiende según el atacante y salva tus tropas');
+        bonuses.push('Funda nuevas colonias');
+        break;
     }
 
     if (officer.bonus_secondary_type && officer.bonus_secondary_value) {
@@ -301,12 +302,14 @@ export function OfficersPage() {
               key={officer.id}
               className={`card-glass overflow-hidden rounded-2xl transition-all ${
                 isActive ? `ring-2 ${colors.border.replace('border-', 'ring-')}` : ''
+              } ${
+                officer.code === 'android_pro' ? 'border border-yellow-300/60 shadow-[0_0_28px_rgba(250,204,21,0.35)]' : ''
               }`}
             >
               <div className="relative w-full aspect-square bg-gradient-to-br from-space-700 via-space-800 to-space-900 overflow-hidden group">
-                {godImages[officer.code] || officer.image_url ? (
+                {GOD_IMAGES[officer.code] || officer.image_url ? (
                   <MediaDisplay
-                    src={godImages[officer.code] || officer.image_url}
+                    src={GOD_IMAGES[officer.code] || officer.image_url}
                     alt={translateOfficerName(t, officer.code, officer.name)}
                     className="w-full h-full object-cover object-top origin-top transition-transform duration-300 group-hover:scale-110"
                   />
@@ -324,6 +327,12 @@ export function OfficersPage() {
                   </div>
                 )}
                 <div className="absolute inset-0 bg-gradient-to-t from-space-900/90 via-transparent to-transparent" />
+
+                {officer.code === 'android_pro' && !isActive && (
+                  <div className="absolute top-3 right-3 px-3 py-1 rounded-full bg-gradient-to-r from-yellow-300 to-amber-500 text-space-900 text-xs font-black tracking-wider shadow-lg">
+                    ☀️ DIOS SUPREMO
+                  </div>
+                )}
 
                 {isActive && (
                   <div className="absolute top-3 right-3 bg-cyber-green/20 backdrop-blur-sm px-3 py-1.5 rounded-full border border-cyber-green/40 flex items-center gap-1.5">
@@ -474,7 +483,7 @@ export function OfficersPage() {
           kind="officer"
           code={giftTarget.officer.id}
           itemName={`${translateOfficerName(t, giftTarget.officer.code, giftTarget.officer.name)} · ${durationLabels[giftTarget.duration]}`}
-          imageUrl={godImages[giftTarget.officer.code] || giftTarget.officer.image_url}
+          imageUrl={GOD_IMAGES[giftTarget.officer.code] || giftTarget.officer.image_url}
           maxQty={1}
           duration={giftTarget.duration}
           estimateCost={() => {

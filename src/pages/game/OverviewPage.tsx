@@ -263,6 +263,8 @@ export function OverviewPage() {
   const [isUserPlus, setIsUserPlus] = useState(false);
   const [hasAutopilotAccess, setHasAutopilotAccess] = useState(false);
   const [androidOfficerExpiresAt, setAndroidOfficerExpiresAt] = useState<string | null>(null);
+  // [IASUP1] Dios supremo (Sol Invictus) vigente: la IA experta lleva la cuenta
+  const [supremeActive, setSupremeActive] = useState(false);
   const [autopilotActive, setAutopilotActive] = useState(false);
   const [autopilotLoading, setAutopilotLoading] = useState(false);
   const [autopilotRole, setAutopilotRole] = useState<PlanetAutopilotRole>('balanced');
@@ -414,20 +416,24 @@ export function OverviewPage() {
 
       // 2) Fetch android officer expiry separately for the trial countdown UI
       let androidExpiry: string | null = null;
-      if (hasAccess && !profile.autopilot_eligible) {
+      let supreme = false;
+      if (hasAccess) {
         const { data: officerRows } = await supabase
           .from('user_officers')
           .select('expires_at, officer_type_id, officer_types!inner(code)')
           .eq('user_id', profile.id)
-          .eq('officer_types.code', 'android')
+          .in('officer_types.code', ['android', 'android_pro'])
           .gt('expires_at', new Date().toISOString())
-          .order('expires_at', { ascending: false })
-          .limit(1);
+          .order('expires_at', { ascending: false });
         if (cancelled) return;
-        if (officerRows && officerRows.length > 0) {
-          androidExpiry = officerRows[0].expires_at as string;
-        }
+        const rows = (officerRows || []) as unknown as { expires_at: string; officer_types: { code: string } | { code: string }[] }[];
+        const codeOf = (r: (typeof rows)[number]) => (Array.isArray(r.officer_types) ? r.officer_types[0]?.code : r.officer_types?.code);
+        const pro = rows.find((r) => codeOf(r) === 'android_pro');
+        supreme = !!pro;
+        if (pro) androidExpiry = pro.expires_at;
+        else if (!profile.autopilot_eligible && rows.length > 0) androidExpiry = rows[0].expires_at;
       }
+      setSupremeActive(supreme);
       setAndroidOfficerExpiresAt(androidExpiry);
     })();
     return () => { cancelled = true; };
@@ -826,6 +832,9 @@ export function OverviewPage() {
 
       <ImperiumBanner />
 
+      {/* Rifa abierta: tira de una fila con la foto del premio (nada si no hay rifa) */}
+      <RaffleBanner />
+
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
         <div className="xl:col-span-2 space-y-6 min-w-0">
           {/* Ciudad principal */}
@@ -1018,10 +1027,6 @@ export function OverviewPage() {
             </button>
           )}
 
-          {/* Rifa: solo se renderiza si hay una rifa abierta. Va arriba del Piloto
-              Automatico para que sea lo primero que se vea en el panel. */}
-          <RaffleBanner />
-
           {/* Comunidad de WhatsApp: position fixed, no desplaza nada de la pagina */}
           <WhatsAppFloatingButton />
 
@@ -1076,6 +1081,9 @@ export function OverviewPage() {
                   <div className="min-w-0">
                     <div className="flex items-center gap-2">
                       <span className="font-orbitron text-sm sm:text-base text-white">{ap.title}</span>
+                      {supremeActive && (
+                        <span className="px-2 py-0.5 text-[10px] font-bold rounded-full bg-gradient-to-r from-yellow-300 to-amber-500 text-space-900 whitespace-nowrap">☀️ Sol Invictus</span>
+                      )}
                       {autopilotActive && (
                         <span className="px-2 py-0.5 text-[10px] bg-cyber-green/20 text-cyber-green rounded-full animate-pulse">{ap.active}</span>
                       )}
@@ -1100,13 +1108,13 @@ export function OverviewPage() {
               </div>
 
               {/* Officer trial countdown */}
-              {hasAutopilotAccess && androidOfficerExpiresAt && !profile?.autopilot_eligible && (() => {
+              {hasAutopilotAccess && androidOfficerExpiresAt && (supremeActive || !profile?.autopilot_eligible) && (() => {
                 const diff = new Date(androidOfficerExpiresAt).getTime() - Date.now();
                 if (diff <= 0) return null;
                 const d = Math.floor(diff / 86400000);
                 const h = Math.floor((diff % 86400000) / 3600000);
                 const m = Math.floor((diff % 3600000) / 60000);
-                const timeStr = d > 0 ? `${d}d ${h}h ${m}m` : `${h}h ${m}m`;
+                const timeStr = d > 9999 ? '∞' : d > 0 ? `${d}d ${h}h ${m}m` : `${h}h ${m}m`;
                 return (
                   <div className="rounded-lg border border-cyan-500/30 bg-cyan-500/10 px-3 py-2 flex items-center gap-2">
                     <span className="text-cyan-300 text-lg">⏱️</span>
@@ -1114,6 +1122,18 @@ export function OverviewPage() {
                   </div>
                 );
               })()}
+
+              {/* [IASUP1] Que hace el dios supremo / invitacion a tenerlo */}
+              {hasAutopilotAccess && (supremeActive ? (
+                <p className="rounded-lg border border-yellow-400/40 bg-yellow-400/10 px-3 py-2 text-[11px] text-yellow-100">
+                  ☀️ <b>Sol Invictus gobierna tu imperio</b>: mantiene las obras en marcha, elige la mina más rentable, investiga con metas,
+                  te defiende según quien ataque y pone a salvo tus tropas. Se pausa 5 minutos cuando juegas tú.
+                </p>
+              ) : (
+                <a href="/game/officers" className="block rounded-lg border border-yellow-400/40 bg-yellow-400/10 px-3 py-2 text-[11px] text-yellow-200 hover:bg-yellow-400/20 transition-colors">
+                  ☀️ Invoca a <b>Sol Invictus</b>, el dios supremo: una IA experta que gobierna por ti en tiempo real →
+                </a>
+              ))}
 
               {/* No access: show buy prompt */}
               {!hasAutopilotAccess && (
@@ -1360,7 +1380,7 @@ export function OverviewPage() {
                           <span className="text-cyber-purple/80 flex-shrink-0 w-14 tabular-nums">
                             {date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                           </span>
-                          <span className="text-cyan-300 flex-shrink-0 font-semibold">{ev.event_type}</span>
+                          <span className={`flex-shrink-0 font-semibold ${ev.payload?.pro ? 'text-yellow-300' : 'text-cyan-300'}`}>{ev.payload?.pro ? '☀️ ' : ''}{ev.event_type}</span>
                           <span className="text-gray-400 truncate">{summary}</span>
                         </div>
                       );
