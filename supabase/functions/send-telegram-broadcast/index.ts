@@ -99,7 +99,9 @@ Deno.serve(async (req: Request) => {
         .eq("id", user.id)
         .maybeSingle();
       
-      if (!profile?.is_admin) {
+      // [COMERCIAL1] admin o comercial
+      const { data: canSend } = await adminClient.rpc("_comm_can", { p_user: user.id });
+      if (!profile?.is_admin && canSend !== true) {
         return new Response(
           JSON.stringify({ success: false, error: "Admin access required" }),
           { status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" } }

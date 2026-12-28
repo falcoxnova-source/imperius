@@ -81,7 +81,8 @@ const STATUS_LABEL: Record<string, string> = {
   cancelled: 'Cancelada',
 };
 
-export function RaffleAdminPanel() {
+/** canManage=false: comercial, solo crea rifas (sin TUNG); no las abre, cierra, sortea ni borra. */
+export function RaffleAdminPanel({ canManage }: { canManage: boolean }) {
   const [catalog, setCatalog] = useState<Catalog | null>(null);
   const [raffles, setRaffles] = useState<AdminRaffle[]>([]);
   const [loading, setLoading] = useState(true);
@@ -385,7 +386,7 @@ export function RaffleAdminPanel() {
                     }
                     className="mt-0.5 w-full h-8 px-2 rounded-lg bg-slate-800 border border-white/10 text-white text-sm"
                   >
-                    {PRIZE_TYPES.map((t) => (
+                    {PRIZE_TYPES.filter((t) => canManage || t.value !== 'tung').map((t) => (
                       <option key={t.value} value={t.value}>
                         {t.label}
                       </option>
@@ -478,7 +479,7 @@ export function RaffleAdminPanel() {
                 {r.draw_note && <p className="text-xs text-amber-400/80 mt-1">{r.draw_note}</p>}
               </div>
 
-              <div className="flex items-center gap-1.5 flex-wrap">
+              {canManage && <div className="flex items-center gap-1.5 flex-wrap">
                 {r.status === 'draft' && (
                   <button
                     onClick={() => runAction('admin_set_raffle_status', { p_raffle_id: r.id, p_status: 'open' })}
@@ -538,7 +539,7 @@ export function RaffleAdminPanel() {
                     <Trash2 className="w-3 h-3" /> Eliminar
                   </button>
                 )}
-              </div>
+              </div>}
             </div>
 
             <div className="flex flex-wrap gap-1.5">

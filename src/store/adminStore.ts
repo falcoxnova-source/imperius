@@ -452,6 +452,7 @@ export interface MyShareholderEarnings {
 interface AdminState {
   isAdmin: boolean;
   isFinancialViewer: boolean;
+  isCommercial: boolean; // [COMERCIAL1] solo rifas y comunicados
   speeds: SpeedSettings;
   smtpSettings: SmtpSettings | null;
   walletConfig: WalletConfig | null;
@@ -620,6 +621,7 @@ const DEFAULT_TUNG_COST_RATIOS: FxuCostRatios = {
 export const useAdminStore = create<AdminState>((set, get) => ({
   isAdmin: false,
   isFinancialViewer: false,
+  isCommercial: false,
   speeds: DEFAULT_SPEEDS,
   smtpSettings: null,
   walletConfig: null,
@@ -693,15 +695,20 @@ export const useAdminStore = create<AdminState>((set, get) => ({
       const isAdmin = data === true;
       // Acceso de solo lectura al dashboard financiero (accionistas), determinado en BD
       let isFinancialViewer = false;
+      let isCommercial = false;
       if (!isAdmin) {
-        const { data: finData } = await supabase.rpc('has_financial_access');
+        const [{ data: finData }, { data: comData }] = await Promise.all([
+          supabase.rpc('has_financial_access'),
+          supabase.rpc('is_current_user_commercial'),
+        ]);
+        isCommercial = comData === true;
         isFinancialViewer = finData === true;
       }
-      set({ isAdmin, isFinancialViewer });
+      set({ isAdmin, isFinancialViewer, isCommercial });
       return isAdmin;
     } catch (error) {
       console.error('Error checking admin status:', error);
-      set({ isAdmin: false, isFinancialViewer: false });
+      set({ isAdmin: false, isFinancialViewer: false, isCommercial: false });
       return false;
     }
   },

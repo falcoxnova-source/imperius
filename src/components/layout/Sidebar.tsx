@@ -121,7 +121,7 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
   const activeOcc = activeOccupationId ? asOccupier.find((o) => o.occupation_id === activeOccupationId) : undefined;
   const location = useLocation();
   const { profile } = useAuthStore();
-  const { isAdmin, isFinancialViewer } = useAdminStore();
+  const { isAdmin, isFinancialViewer, isCommercial } = useAdminStore();
   const heroAccess = useHeroAccess(profile?.id);
   const { t, language } = useI18n();
   const es = language === 'es';
@@ -486,7 +486,7 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
       <JackpotDisplay />
 
       <div className="pl-2 pr-5 py-1.5 border-t border-[#d6aa55]/20">
-        {(isAdmin || isFinancialViewer) && (
+        {(isAdmin || isFinancialViewer || isCommercial) && (
           <NavLink
             to="/game/admin"
             onClick={onClose}
@@ -495,7 +495,7 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
             }
           >
             <ShieldAlert className="w-3.5 h-3.5 text-red-500" />
-            <span className="text-red-300 text-xs">{isFinancialViewer ? 'Finanzas' : 'Admin'}</span>
+            <span className="text-red-300 text-xs">{isCommercial && !isAdmin && !isFinancialViewer ? 'Comercial' : isFinancialViewer ? 'Finanzas' : 'Admin'}</span>
           </NavLink>
         )}
         <NavLink

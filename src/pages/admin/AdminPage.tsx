@@ -7,6 +7,7 @@ import { MultiAccountDetection } from './MultiAccountDetection';
 import { RecaptchaSection } from './RecaptchaSection';
 import { PremiumMissionsPricingSection } from './PremiumMissionsPricingSection';
 import { RaffleAdminPanel } from './RaffleAdminPanel';
+import { CommercialStaffPanel } from './CommercialStaffPanel';
 import { SupremeAiPanel } from './SupremeAiPanel';
 import { AdminP2PDisputes } from './AdminP2PDisputes';
 import { AdminKYC } from './AdminKYC';
@@ -14,7 +15,7 @@ import { AdminDepletionSection } from './AdminDepletionSection';
 import { AdminFinanceAudit } from './AdminFinanceAudit';
 import { ShareholderReferralsPanel } from './ShareholderReferralsPanel';
 import { AdminUserEconomyModal } from './AdminUserEconomyModal';
-import {
+import { UserPlus,
   Shield,
   Gauge,
   Mail,
@@ -109,6 +110,7 @@ export function AdminPage() {
   const {
     isAdmin,
     isFinancialViewer,
+    isCommercial,
     speeds,
     smtpSettings,
     walletConfig,
@@ -210,7 +212,9 @@ export function AdminPage() {
       ? `$${(tung * tungPriceUsd).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
       : '—';
   const [chartPeriod, setChartPeriod] = useState<'daily' | 'weekly' | 'monthly'>('daily');
-  const [activeTab, setActiveTab] = useState<'dashboard' | 'auditoria' | 'speeds' | 'fees' | 'fxu' | 'officers' | 'cosmetics' | 'smtp' | 'wallet' | 'antimulti' | 'broadcast' | 'users' | 'jackpot' | 'plus' | 'supply_boxes' | 'blueprints' | 'hallOfFame' | 'maintenance' | 'inactive' | 'protection' | 'recaptcha' | 'twitter' | 'market' | 'lottery' | 'raffles' | 'bots' | 'npc_roles' | 'p2p_disputes' | 'kyc' | 'inventory' | 'hero' | 'wars' | 'depletion' | 'premium_missions' | 'accionistas' | 'ia_suprema'>('dashboard');
+  const [activeTab, setActiveTab] = useState<'dashboard' | 'auditoria' | 'speeds' | 'fees' | 'fxu' | 'officers' | 'cosmetics' | 'smtp' | 'wallet' | 'antimulti' | 'broadcast' | 'users' | 'jackpot' | 'plus' | 'supply_boxes' | 'blueprints' | 'hallOfFame' | 'maintenance' | 'inactive' | 'protection' | 'recaptcha' | 'twitter' | 'market' | 'lottery' | 'raffles' | 'comercial' | 'bots' | 'npc_roles' | 'p2p_disputes' | 'kyc' | 'inventory' | 'hero' | 'wars' | 'depletion' | 'premium_missions' | 'accionistas' | 'ia_suprema'>('dashboard');
+  // [COMERCIAL1] Comercial sin otros accesos: solo ve Comunicados y Rifas.
+  const commercialOnly = isCommercial && !isAdmin && !isFinancialViewer;
 
   // Jackpot state
   const [jackpotContributionRate, setJackpotContributionRate] = useState(10);
@@ -539,6 +543,12 @@ export function AdminPage() {
       fetchMarketNotificationConfig();
     }
   }, [isAdmin, activeTab]);
+
+  useEffect(() => {
+    if (isAdmin || !isCommercial) return;
+    if (commercialOnly && activeTab !== 'broadcast' && activeTab !== 'raffles') setActiveTab('broadcast');
+    if (activeTab === 'broadcast') fetchTelegramGroups();
+  }, [isAdmin, isCommercial, commercialOnly, activeTab]);
 
   useEffect(() => {
     if (jackpotConfig) {
@@ -1057,7 +1067,7 @@ export function AdminPage() {
     if (isAdmin && activeTab === 'fxu') loadUsdPricing();
   }, [isAdmin, activeTab]);
 
-  if (!isAdmin && !isFinancialViewer) {
+  if (!isAdmin && !isFinancialViewer && !isCommercial) {
     return <Navigate to="/game" replace />;
   }
 
@@ -2171,12 +2181,20 @@ export function AdminPage() {
   };
 
   const tabs = [
+    ...(!commercialOnly ? [
     { id: 'dashboard' as const, label: 'Dashboard', icon: TrendingUp },
     { id: 'auditoria' as const, label: 'Auditoria', icon: Scale },
-    ...(!isFinancialViewer || isAdmin ? [
+    ] : []),
+    // [COMERCIAL1]
+    ...(isCommercial && !isAdmin ? [
+    { id: 'broadcast' as const, label: 'Comunicados', icon: Megaphone },
+    { id: 'raffles' as const, label: 'Rifas', icon: Gift },
+    ] : []),
+    ...(isAdmin ? [
     { id: 'users' as const, label: 'Usuarios', icon: Users },
     { id: 'inventory' as const, label: 'Inventario', icon: Gift },
     { id: 'broadcast' as const, label: 'Comunicados', icon: Megaphone },
+    { id: 'comercial' as const, label: 'Comercial', icon: UserPlus },
     { id: 'speeds' as const, label: 'Velocidad', icon: Gauge },
     { id: 'protection' as const, label: 'Proteccion', icon: ShieldCheck },
     { id: 'fortress' as const, label: 'Fortaleza', icon: Castle },
@@ -2217,7 +2235,7 @@ export function AdminPage() {
     <div className="space-y-6">
       <div className="flex items-center gap-3">
         <Shield className="w-8 h-8 text-red-500" />
-        <h1 className="text-2xl font-bold text-white">{isFinancialViewer && !isAdmin ? 'Dashboard Financiero' : 'Panel de Administracion'}</h1>
+        <h1 className="text-2xl font-bold text-white">{commercialOnly ? 'Panel Comercial' : isFinancialViewer && !isAdmin ? 'Dashboard Financiero' : 'Panel de Administracion'}</h1>
       </div>
 
       {isAdmin && <div className="bg-red-900/20 border border-red-700/50 rounded-lg p-4">
@@ -2258,7 +2276,7 @@ export function AdminPage() {
               }`}
             >
               <Icon className="w-4 h-4" />
-              <span className="hidden sm:inline">{tab.label}</span>
+              <span className={commercialOnly ? '' : 'hidden sm:inline'}>{tab.label}</span>
             </button>
           );
         })}
@@ -3892,6 +3910,9 @@ export function AdminPage() {
       )}
 
       {/* TAB: Comunicados */}
+      {/* TAB: Comercial [COMERCIAL1] */}
+      {isAdmin && activeTab === 'comercial' && <CommercialStaffPanel />}
+
       {activeTab === 'broadcast' && (
       <div className="bg-slate-800/50 border border-slate-700/50 rounded-lg p-6">
         <div className="flex items-center gap-3 mb-6">
@@ -4026,7 +4047,7 @@ export function AdminPage() {
           </button>
         </div>
 
-        <div className="mt-8 pt-8 border-t border-slate-700/50">
+        {isAdmin && <div className="mt-8 pt-8 border-t border-slate-700/50">
           <div className="flex items-center justify-between mb-6">
             <div className="flex items-center gap-3">
               <MessageCircle className="w-6 h-6 text-sky-400" />
@@ -4200,7 +4221,7 @@ export function AdminPage() {
               </p>
             )}
           </div>
-        </div>
+        </div>}
       </div>
       )}
 
@@ -6625,7 +6646,7 @@ export function AdminPage() {
       )}
 
       {activeTab === 'raffles' && (
-        <RaffleAdminPanel />
+        <RaffleAdminPanel canManage={isAdmin} />
       )}
 
       {activeTab === 'bots' && (
