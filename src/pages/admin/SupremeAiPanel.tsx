@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Activity, Brain, Loader2, Power, RefreshCw, Save, Swords } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
+import { NpcGrowthReport } from './NpcGrowthReport';
 
 /**
  * [IASUP1] Admin > IA Suprema (Sol Invictus).
@@ -60,7 +61,7 @@ const fmtDate = (s: string | null) => (s ? new Date(s).toLocaleString() : '—')
 
 const ACTION_LABEL: Record<string, string> = {
   build: 'construir', research: 'investigar', ship: 'tropa', defense: 'defensa',
-  espionage: 'espiar', attack: 'atacar', colonize: 'colonizar', deploy: 'poner a salvo',
+  espionage: 'espiar', attack: 'atacar', colonize: 'colonizar', deploy: 'poner a salvo', transport: 'enviar recursos',
 };
 
 function RuntimeBox({ runtime, activity }: { runtime: Runtime; activity: Activity1h }) {
@@ -208,6 +209,9 @@ export function SupremeAiPanel() {
       <div className="p-4 bg-slate-900/50 rounded-lg border border-slate-700/40 max-w-md">
         <SettingsNumbers settings={settings} saving={saving} onSave={saveSettings} />
       </div>
+
+      {/* [NPCECO1] */}
+      <NpcGrowthReport />
 
       {/* Decisiones */}
       <div className="p-4 bg-slate-900/50 rounded-lg border border-slate-700/40">
