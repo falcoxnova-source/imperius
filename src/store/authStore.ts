@@ -321,15 +321,9 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         throw new Error('Solo se permiten correos de Gmail (@gmail.com).');
       }
 
-      const existingUser = await retryWithBackoff(async () => {
-        const { data, error } = await supabase
-          .from('profiles')
-          .select('username')
-          .eq('username', username)
-          .maybeSingle();
-        if (error && !isServerOverloaded(error)) throw error;
-        return data;
-      });
+      // [REGFIX1] Sin sesion no se puede leer ninguna tabla: se pregunta por RPC. Si la consulta falla no se
+      // bloquea el alta: la base de datos vuelve a comprobar el nombre al crear la cuenta.
+      const { data: existingUser } = await supabase.rpc('register_username_taken', { p_username: username });
 
       if (existingUser) {
         throw new Error('Este nombre de usuario ya esta en uso');

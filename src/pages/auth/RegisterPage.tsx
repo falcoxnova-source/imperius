@@ -60,13 +60,10 @@ export function RegisterPage() {
   useEffect(() => {
     if (referralCode) {
       supabase
-        .from('profiles')
-        .select('username')
-        .eq('referral_code', referralCode.toUpperCase())
-        .maybeSingle()
+        .rpc('register_referrer_name', { p_code: referralCode })
         .then(({ data }) => {
-          if (data?.username) {
-            setReferrerUsername(data.username);
+          if (data) {
+            setReferrerUsername(data as string);
           } else {
             // Codigo invalido/inexistente: limpiar cache para no arrastrar basura.
             setReferrerUsername(null);
